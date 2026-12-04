@@ -23,6 +23,8 @@ export interface Translations {
   mapsConfig: string;
   licenseTitle: string;
   lockApp: string;
+  darkMode: string;
+  lightMode: string;
 
   // Mobile Tabs
   mobileChatTab: string;
@@ -122,6 +124,8 @@ export const TRANSLATIONS: Record<SupportedLanguage, Translations> = {
     mapsConfig: 'Config Maps',
     licenseTitle: 'Certificat & Licence IA',
     lockApp: 'Verrouiller l\'accès',
+    darkMode: 'Activer le mode sombre',
+    lightMode: 'Activer le mode clair',
 
     mobileChatTab: 'Discussion',
     mobileMapTab: 'Carte',
@@ -276,6 +280,8 @@ export const TRANSLATIONS: Record<SupportedLanguage, Translations> = {
     mapsConfig: 'إعداد الخريطة',
     licenseTitle: 'شهادة وترخيص الذكاء الاصطناعي',
     lockApp: 'قفل التطبيق',
+    darkMode: 'تفعيل الوضع الداكن',
+    lightMode: 'تفعيل الوضع النهاري',
 
     mobileChatTab: 'المحادثة',
     mobileMapTab: 'الخريطة',

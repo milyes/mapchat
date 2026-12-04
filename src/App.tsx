@@ -1,216 +1,73 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Header } from './components/Header';
 import { InteractiveMap } from './components/InteractiveMap';
 import { ChatThread } from './components/ChatThread';
 import { ChatInput } from './components/ChatInput';
 import { ApiKeyModal } from './components/ApiKeyModal';
-import { PasscodeGate } from './components/PasscodeGate';
-import { CertificationModal } from './components/CertificationModal';
-import {
-  ASSISTANT_ROLES,
-  PRESET_LOCATIONS,
-  ALGERIA_FEATURED_PLACES,
-  PresetLocation,
-} from './data/roles';
-import {
-  ChatMessage,
-  PlaceItem,
-  RouteInfo,
-  AssistantRole,
-  ModelId,
-  CameraCommand,
-} from './types';
-import { TRANSLATIONS, SupportedLanguage } from './i18n/translations';
-import { Map as MapIcon, MessageSquare } from 'lucide-react';
+import { ASSISTANT_ROLES, PRESET_LOCATIONS } from './data/roles';
+import { ChatMessage, PlaceItem, RouteInfo, AssistantRole, ModelId } from './types';
+import { Map as MapIcon, MessageSquare, Compass } from 'lucide-react';
 
 export default function App() {
-  const [language, setLanguage] = useState<SupportedLanguage>(() => {
-    const saved = localStorage.getItem('app_lang');
-    return saved === 'ar' || saved === 'fr' ? saved : 'fr';
-  });
-  const t = TRANSLATIONS[language];
-
-  const handleToggleLanguage = (newLang: SupportedLanguage) => {
-    setLanguage(newLang);
-    localStorage.setItem('app_lang', newLang);
-  };
-
-  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => {
-    return sessionStorage.getItem('nsp_unlocked') === 'true';
-  });
-
-  const verifyPasscode = useCallback(async (code: string): Promise<boolean> => {
-    try {
-      const res = await fetch('/api/verify-passcode', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: code }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.valid) {
-          sessionStorage.setItem('nsp_unlocked', 'true');
-          setIsUnlocked(true);
-          return true;
-        }
-      }
-      return false;
-    } catch {
-      return false;
-    }
-  }, []);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const urlPasse = params.get('passe');
-    if (urlPasse) {
-      verifyPasscode(urlPasse).then((ok) => {
-        if (ok) {
-          params.delete('passe');
-          const cleanUrl = params.toString()
-            ? `${window.location.pathname}?${params.toString()}`
-            : window.location.pathname;
-          window.history.replaceState({}, '', cleanUrl);
-        }
-      });
-    }
-  }, [verifyPasscode]);
-
-  const handleLockApp = () => {
-    sessionStorage.removeItem('nsp_unlocked');
-    setIsUnlocked(false);
-  };
-
   const [currentRole, setCurrentRole] = useState<AssistantRole>(ASSISTANT_ROLES[0]);
   const [selectedModel, setSelectedModel] = useState<ModelId>('gemini-4-hydrogen');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  // Map state - Default to Algeria (Algiers) and featured landmarks
-  const [places, setPlaces] = useState<PlaceItem[]>(ALGERIA_FEATURED_PLACES);
+  // Map state
+  const [places, setPlaces] = useState<PlaceItem[]>([]);
   const [route, setRoute] = useState<RouteInfo | null>(null);
-  const [selectedPlace, setSelectedPlace] = useState<PlaceItem | null>(ALGERIA_FEATURED_PLACES[0]);
+  const [selectedPlace, setSelectedPlace] = useState<PlaceItem | null>(null);
   const [center, setCenter] = useState<{ lat: number; lng: number }>({
-    lat: 36.7538,
-    lng: 3.0588,
+    lat: 48.8566,
+    lng: 2.3522,
   });
-  const [zoom, setZoom] = useState<number>(12);
-  const [focusedLocationName, setFocusedLocationName] = useState<string>('Alger (Algiers)');
+  const [zoom, setZoom] = useState<number>(13);
+  const [focusedLocationName, setFocusedLocationName] = useState<string>('Paris');
 
-  const cameraSeqRef = useRef<number>(1);
-  const [cameraCommand, setCameraCommand] = useState<CameraCommand>({
-    lat: 36.7538,
-    lng: 3.0588,
-    zoom: 12,
-    seq: 1,
-  });
-
-  const issueCameraCommand = useCallback(
-    (lat: number, lng: number, targetZoom: number, bounds?: Array<{ lat: number; lng: number }>) => {
-      cameraSeqRef.current += 1;
-      setCenter({ lat, lng });
-      setZoom(targetZoom);
-      setCameraCommand({
-        lat,
-        lng,
-        zoom: targetZoom,
-        bounds,
-        seq: cameraSeqRef.current,
-      });
-    },
-    []
-  );
-
-  // Google Maps API Key validation and runtime error handling
-  const isValidMapsKey = (k: string) =>
-    typeof k === 'string' && k.trim().startsWith('AIza') && k.trim().length >= 25;
-
+  // Google Maps API Key
   const [mapsApiKey, setMapsApiKey] = useState<string>('');
-  const [keySource, setKeySource] = useState<'env' | 'local' | 'none'>('none');
-  const [hasKeyError, setHasKeyError] = useState<boolean>(false);
-  const [keyErrorReason, setKeyErrorReason] = useState<'quota' | 'invalid' | null>(null);
   const [isKeyModalOpen, setIsKeyModalOpen] = useState<boolean>(false);
-  const [isCertModalOpen, setIsCertModalOpen] = useState<boolean>(false);
 
   // Mobile View Tab ('chat' | 'map')
   const [mobileTab, setMobileTab] = useState<'chat' | 'map'>('chat');
 
-  // Intercept Google Maps authentication or quota failure to gracefully fallback without unhandled script error
+  // Load server config on startup
   useEffect(() => {
-    const handleAuthFail = (e: Event) => {
-      const detail = (e as CustomEvent)?.detail;
-      const isQuota = detail?.reason === 'quota_exceeded';
-      console.warn('Google Maps authentication/quota failure intercepted. Switching to simulated map:', detail);
-      setHasKeyError(true);
-      setKeyErrorReason(isQuota ? 'quota' : 'invalid');
-      setMapsApiKey('');
-      setKeySource('none');
-      localStorage.removeItem('gmp_api_key');
-    };
-    window.addEventListener('gmp-auth-failure', handleAuthFail);
-    return () => {
-      window.removeEventListener('gmp-auth-failure', handleAuthFail);
-    };
-  }, []);
-
-  const loadMapsConfig = useCallback(async () => {
-    try {
-      // 1. Automatically use Vite build/dev injected key (VITE_GOOGLE_MAPS_API_KEY or GOOGLE_MAPS_API_KEY)
-      const envKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string) || '';
-      if (envKey && isValidMapsKey(envKey)) {
-        setMapsApiKey(envKey.trim());
-        setKeySource('env');
-        setHasKeyError(false);
-        setKeyErrorReason(null);
-        return;
-      }
-
-      // 2. Automatically use Google AI Studio server-injected key via /api/config (process.env.GOOGLE_MAPS_API_KEY)
-      const res = await fetch('/api/config');
-      if (res.ok) {
-        const data = await res.json();
-        if (data.mapsKey && isValidMapsKey(data.mapsKey)) {
-          setMapsApiKey(data.mapsKey.trim());
-          setKeySource('env');
-          setHasKeyError(false);
-          setKeyErrorReason(null);
+    async function loadConfig() {
+      try {
+        const storedKey = localStorage.getItem('gmp_api_key');
+        if (storedKey) {
+          setMapsApiKey(storedKey);
           return;
         }
-      }
 
-      // 3. Fallback to user-entered client storage key if no env key is provisioned
-      const storedKey = localStorage.getItem('gmp_api_key');
-      if (storedKey && isValidMapsKey(storedKey)) {
-        setMapsApiKey(storedKey.trim());
-        setKeySource('local');
-        setHasKeyError(false);
-        setKeyErrorReason(null);
-        return;
-      }
+        const envKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string) || '';
+        if (envKey) {
+          setMapsApiKey(envKey);
+          return;
+        }
 
-      setMapsApiKey('');
-      setKeySource('none');
-    } catch (err) {
-      console.warn('Failed to load map key configuration:', err);
+        const res = await fetch('/api/config');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.mapsKey) {
+            setMapsApiKey(data.mapsKey);
+          }
+        }
+      } catch (err) {
+        console.warn('Failed to load map key configuration:', err);
+      }
     }
+    loadConfig();
   }, []);
 
-  // Load server & environment config on startup
-  useEffect(() => {
-    loadMapsConfig();
-  }, [loadMapsConfig]);
-
   const handleSaveApiKey = (newKey: string) => {
-    setHasKeyError(false);
-    setKeyErrorReason(null);
-    const clean = newKey.trim();
-    if (clean && isValidMapsKey(clean)) {
-      setMapsApiKey(clean);
-      setKeySource('local');
-      localStorage.setItem('gmp_api_key', clean);
+    setMapsApiKey(newKey);
+    if (newKey) {
+      localStorage.setItem('gmp_api_key', newKey);
     } else {
       localStorage.removeItem('gmp_api_key');
-      loadMapsConfig();
     }
   };
 
@@ -225,24 +82,25 @@ export default function App() {
     setSelectedPlace(null);
   };
 
-  // Viewport change callback from map (manual drag/zoom only — does not re-issue cameraCommand)
+  // Viewport change callback from map
   const handleViewportChange = useCallback(
     (viewport: { lat: number; lng: number; zoom: number }) => {
       setCenter({ lat: viewport.lat, lng: viewport.lng });
       setZoom(viewport.zoom);
 
+      // Check if near any preset city
       const matchedCity = PRESET_LOCATIONS.find((city) => {
         const dLat = Math.abs(city.lat - viewport.lat);
         const dLng = Math.abs(city.lng - viewport.lng);
         return dLat < 0.1 && dLng < 0.1;
       });
       if (matchedCity) {
-        setFocusedLocationName(language === 'ar' ? matchedCity.nameAr : matchedCity.name);
+        setFocusedLocationName(matchedCity.name);
       } else {
         setFocusedLocationName('');
       }
     },
-    [language]
+    []
   );
 
   // Send message to backend
@@ -273,7 +131,6 @@ export default function App() {
           history: historyPayload,
           modelChoice: selectedModel,
           role: currentRole.id,
-          language,
           mapContext: {
             lat: center.lat,
             lng: center.lng,
@@ -285,7 +142,11 @@ export default function App() {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({ error: 'Request failed' }));
-        const friendlyMsg = errData.error || `Server responded with status ${res.status}`;
+        const friendlyMsg =
+          errData.error ||
+          (res.status === 429
+            ? 'Gemini API quota or rate limit exceeded (429). Please wait a moment or check your billing/quota in Settings > Secrets.'
+            : `Server responded with status ${res.status}`);
         const errorMsg: ChatMessage = {
           id: `error-${Date.now()}`,
           role: 'model',
@@ -299,9 +160,9 @@ export default function App() {
 
       const data = await res.json();
 
-      // Process places (filtering valid numeric coordinates)
-      const newPlaces: PlaceItem[] = (data.places || [])
-        .map((p: Partial<PlaceItem>, idx: number) => ({
+      // Process places
+      const newPlaces: PlaceItem[] = (data.places || []).map(
+        (p: Partial<PlaceItem>, idx: number) => ({
           id: p.id || `place-${Date.now()}-${idx}`,
           name: p.name || 'Location',
           lat: Number(p.lat),
@@ -315,10 +176,10 @@ export default function App() {
           highlight: p.highlight,
           mapsUrl: p.mapsUrl,
           website: p.website,
-        }))
-        .filter((p: PlaceItem) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+        })
+      );
 
-      // Deduplicate places with existing ones and synchronize map camera
+      // Deduplicate places with existing ones
       if (newPlaces.length > 0) {
         setPlaces((prev) => {
           const map = new Map<string, PlaceItem>();
@@ -327,16 +188,9 @@ export default function App() {
           return Array.from(map.values());
         });
 
+        // Center map on the first place
+        setCenter({ lat: newPlaces[0].lat, lng: newPlaces[0].lng });
         setSelectedPlace(newPlaces[0]);
-        setFocusedLocationName(newPlaces[0].name);
-        issueCameraCommand(
-          newPlaces[0].lat,
-          newPlaces[0].lng,
-          15,
-          newPlaces.length > 1
-            ? newPlaces.map((p) => ({ lat: p.lat, lng: p.lng }))
-            : undefined
-        );
       }
 
       if (data.route) {
@@ -349,7 +203,6 @@ export default function App() {
         text: data.text || '',
         timestamp: Date.now(),
         modelUsed: data.modelUsed || selectedModel,
-        coreAttestation: data.coreAttestation || undefined,
         places: newPlaces,
         route: data.route || undefined,
         sources: data.sources || [],
@@ -361,10 +214,7 @@ export default function App() {
       const errorMsg: ChatMessage = {
         id: `error-${Date.now()}`,
         role: 'model',
-        text:
-          language === 'ar'
-            ? `عذراً، حدث خطأ أثناء الاتصال بخدمة الذكاء المكاني: ${errMsg}. يرجى المحاولة مرة أخرى.`
-            : `Désolé, une erreur est survenue lors de la connexion aux services d'intelligence spatiale : ${errMsg}. Veuillez réessayer.`,
+        text: `Unable to reach the assistant service: ${errMsg}. Please try again.`,
         timestamp: Date.now(),
         isError: true,
       };
@@ -374,92 +224,32 @@ export default function App() {
     }
   };
 
-  const handleSelectPlaceFromMap = useCallback(
-    (place: PlaceItem | null) => {
-      setSelectedPlace(place);
-      if (place) {
-        const displayName = language === 'ar' && place.nameAr ? place.nameAr : place.name;
-        setFocusedLocationName(displayName);
-        issueCameraCommand(place.lat, place.lng, Math.max(zoom, 15));
-      }
-    },
-    [issueCameraCommand, language, zoom]
-  );
-
   const handleFocusPlace = (place: PlaceItem) => {
     setSelectedPlace(place);
-    const displayName = language === 'ar' && place.nameAr ? place.nameAr : place.name;
-    setFocusedLocationName(displayName);
-    issueCameraCommand(place.lat, place.lng, 16);
+    setCenter({ lat: place.lat, lng: place.lng });
+    setZoom(16);
     // On mobile, switch to map view
     setMobileTab('map');
   };
 
-  const handleSelectPresetCity = useCallback(
-    (loc: PresetLocation) => {
-      setSelectedPlace(null);
-      setFocusedLocationName(language === 'ar' ? loc.nameAr : loc.name);
-      issueCameraCommand(loc.lat, loc.lng, loc.zoom);
-    },
-    [issueCameraCommand, language]
-  );
-
-  const handleLocateCoords = useCallback(
-    (coords: { lat: number; lng: number }) => {
-      setSelectedPlace(null);
-      setFocusedLocationName('');
-      issueCameraCommand(coords.lat, coords.lng, 14);
-    },
-    [issueCameraCommand]
-  );
-
   const handleAskAboutPlace = (place: PlaceItem) => {
     setMobileTab('chat');
-    const displayName = language === 'ar' && place.nameAr ? place.nameAr : place.name;
-    const displayAddress = language === 'ar' && place.addressAr ? place.addressAr : place.address;
-    const prompt =
-      language === 'ar'
-        ? `أخبرني أكثر عن ${displayName} في ${displayAddress}. ما الذي يميز هذا المكان، ما هي أفضل أوقات الزيارة ونصائح عملية؟`
-        : `Parlez-moi plus en détail de ${displayName} à ${displayAddress}. Quelle est son histoire, le meilleur moment pour visiter et vos conseils pratiques ?`;
-    handleSendMessage(prompt);
-  };
-
-  const handleLoadAlgeriaPlaces = () => {
-    setPlaces(ALGERIA_FEATURED_PLACES);
-    setSelectedPlace(ALGERIA_FEATURED_PLACES[0]);
-    setFocusedLocationName(language === 'ar' ? 'الجزائر العاصمة' : 'Alger (Algiers)');
-    issueCameraCommand(36.7538, 3.0588, 12);
+    handleSendMessage(
+      `Tell me more about ${place.name} in ${place.address}. What is special about it, when is the best time to visit, and what are practical tips?`
+    );
   };
 
   const handleMapClickLocation = (coords: { lat: number; lng: number }) => {
     setMobileTab('chat');
-    const prompt =
-      language === 'ar'
-        ? `ما هي أبرز المعالم السياحية، المطاعم أو الأماكن المهمة بالقرب من الإحداثيات ${coords.lat.toFixed(
-            4
-          )}، ${coords.lng.toFixed(4)}؟`
-        : `Quels sont les points d'intérêt majeurs, monuments ou adresses recommandées près des coordonnées ${coords.lat.toFixed(
-            4
-          )}, ${coords.lng.toFixed(4)} ?`;
-    handleSendMessage(prompt);
+    handleSendMessage(
+      `What are the best points of interest, dining options, or notable landmarks near coordinates ${coords.lat.toFixed(
+        4
+      )}, ${coords.lng.toFixed(4)}?`
+    );
   };
 
-  if (!isUnlocked) {
-    return (
-      <PasscodeGate
-        onUnlock={verifyPasscode}
-        language={language}
-        onToggleLanguage={handleToggleLanguage}
-        t={t}
-      />
-    );
-  }
-
   return (
-    <div
-      dir={language === 'ar' ? 'rtl' : 'ltr'}
-      className="h-screen w-screen overflow-hidden flex flex-col bg-white text-slate-900 antialiased"
-    >
+    <div className="h-screen w-screen overflow-hidden flex flex-col bg-white text-slate-900 antialiased">
       {/* Top Application Header */}
       <Header
         currentRole={currentRole}
@@ -468,13 +258,7 @@ export default function App() {
         onSelectModel={setSelectedModel}
         onResetChat={handleResetChat}
         onOpenSettings={() => setIsKeyModalOpen(true)}
-        hasMapsKey={Boolean(mapsApiKey) && !hasKeyError}
-        onJumpToAlgeria={handleLoadAlgeriaPlaces}
-        language={language}
-        onToggleLanguage={handleToggleLanguage}
-        t={t}
-        onLockApp={handleLockApp}
-        onOpenCertification={() => setIsCertModalOpen(true)}
+        hasMapsKey={Boolean(mapsApiKey)}
       />
 
       {/* Mobile View Toggle Bar */}
@@ -488,9 +272,7 @@ export default function App() {
           }`}
         >
           <MessageSquare className="w-4 h-4" />
-          <span>
-            {t.mobileChatTab} ({messages.length})
-          </span>
+          <span>Chatbot ({messages.length})</span>
         </button>
         <button
           onClick={() => setMobileTab('map')}
@@ -501,9 +283,7 @@ export default function App() {
           }`}
         >
           <MapIcon className="w-4 h-4" />
-          <span>
-            {t.mobileMapTab} ({places.length})
-          </span>
+          <span>Interactive Map ({places.length})</span>
         </button>
       </div>
 
@@ -523,8 +303,6 @@ export default function App() {
             onFocusPlace={handleFocusPlace}
             onSelectPrompt={handleSendMessage}
             onAskFollowUp={handleAskAboutPlace}
-            language={language}
-            t={t}
           />
 
           <ChatInput
@@ -535,8 +313,6 @@ export default function App() {
             zoom={zoom}
             focusedLocationName={focusedLocationName}
             onClearLocationContext={() => setFocusedLocationName('')}
-            language={language}
-            t={t}
           />
         </section>
 
@@ -551,21 +327,13 @@ export default function App() {
             places={places}
             route={route}
             selectedPlace={selectedPlace}
-            onSelectPlace={handleSelectPlaceFromMap}
+            onSelectPlace={setSelectedPlace}
             onMapClickLocation={handleMapClickLocation}
             onAskAboutPlace={handleAskAboutPlace}
             center={center}
             zoom={zoom}
-            cameraCommand={cameraCommand}
-            onSelectPresetCity={handleSelectPresetCity}
-            onLocateCoords={handleLocateCoords}
             onViewportChange={handleViewportChange}
             onOpenKeySettings={() => setIsKeyModalOpen(true)}
-            onLoadAlgeriaPlaces={handleLoadAlgeriaPlaces}
-            language={language}
-            t={t}
-            hasKeyError={hasKeyError}
-            keyErrorReason={keyErrorReason}
           />
         </section>
       </main>
@@ -575,17 +343,7 @@ export default function App() {
         isOpen={isKeyModalOpen}
         onClose={() => setIsKeyModalOpen(false)}
         currentKey={mapsApiKey}
-        keySource={keySource}
         onSaveKey={handleSaveApiKey}
-        language={language}
-        t={t}
-      />
-
-      {/* Certification & Documentation Modal */}
-      <CertificationModal
-        isOpen={isCertModalOpen}
-        onClose={() => setIsCertModalOpen(false)}
-        language={language}
       />
     </div>
   );
