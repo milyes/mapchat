@@ -349,6 +349,7 @@ export default function App() {
         text: data.text || '',
         timestamp: Date.now(),
         modelUsed: data.modelUsed || selectedModel,
+        coreAttestation: data.coreAttestation || undefined,
         places: newPlaces,
         route: data.route || undefined,
         sources: data.sources || [],

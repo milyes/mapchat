@@ -171,11 +171,11 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
           <div className="border-t border-slate-100 pt-3 flex flex-col gap-1 text-[10px] bg-slate-50 p-2.5 rounded-lg border">
             <div className="flex items-center justify-between text-slate-700 font-semibold">
               <span>LICENSE NETSECUREPRO.CA</span>
-              <span className="text-blue-600">GEMINI CORE V7 PRO FINAL</span>
+              <span className="text-blue-600">GEMINI CORE 2.6 PRO • V7 PRO FINAL</span>
             </div>
             <div dir="ltr" className="text-slate-500 font-mono flex items-center justify-between gap-2">
               <span>IA_LOGIC_SIGNATURE: ZOUBIROU-IA-2025</span>
-              <span>2026-11-30T17:08:42.424Z</span>
+              <span>ia22.core.cockpit.gemini</span>
             </div>
             <a
               href="/assets/aistudio/NETSECUREPRO_CA_LICENSE_766bd274.txt"

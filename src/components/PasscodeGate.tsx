@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Lock, ShieldCheck, Eye, EyeOff, AlertCircle, ArrowRight, Sparkles, Download, CheckCircle2 } from 'lucide-react';
 import { SupportedLanguage, Translations } from '../i18n/translations';
+import { GEMINI_CORE_26_PRO, verifyGeminiCorePipeline } from '../core/geminiCore';
 
 interface PasscodeGateProps {
   onUnlock: (passcode: string) => Promise<boolean>;
@@ -25,9 +26,8 @@ export const PasscodeGate: React.FC<PasscodeGateProps> = ({
 
   const handleVerifyCert = async () => {
     try {
-      const res = await fetch('/api/verify-certificate');
-      const data = await res.json();
-      if (res.ok && data.verified) {
+      const data = await verifyGeminiCorePipeline();
+      if (data.verified) {
         setCertStatus('ok');
         setCertHash(String(data.sha256Certificate || '').slice(0, 16));
       } else {
@@ -171,15 +171,18 @@ export const PasscodeGate: React.FC<PasscodeGateProps> = ({
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 font-semibold text-slate-200">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-              LICENSE NETSECUREPRO.CA
+              {GEMINI_CORE_26_PRO.license}
             </span>
-            <span className="text-blue-400 font-semibold">GEMINI CORE V7 PRO FINAL</span>
+            <span className="text-blue-400 font-semibold">{GEMINI_CORE_26_PRO.fullTitle}</span>
+          </div>
+          <div dir="ltr" className="text-[10px] font-mono text-emerald-300/90 text-center">
+            {GEMINI_CORE_26_PRO.engine} • {GEMINI_CORE_26_PRO.namespace} (v{GEMINI_CORE_26_PRO.releaseTag})
           </div>
           <div dir="ltr" className="text-[10px] font-mono text-slate-400 text-center">
-            IA_LOGIC_SIGNATURE: ZOUBIROU-IA-2025
+            IA_LOGIC_SIGNATURE: {GEMINI_CORE_26_PRO.signature}
           </div>
           <div dir="ltr" className="text-[10px] font-mono text-slate-500 text-center">
-            Zoubirou Mohammed Ilyes • ORCID 0009-0007-7571-3178 • IA22_LOGIC
+            Zoubirou Mohammed Ilyes • ORCID 0009-0007-7571-3178 • {GEMINI_CORE_26_PRO.doctrine}
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 text-[10px] pt-1">
             <button

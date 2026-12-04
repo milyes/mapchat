@@ -52,12 +52,23 @@ export interface GroundingSource {
   url: string;
 }
 
+export interface CoreAttestation {
+  module: string;
+  releaseTag: string;
+  namespace: string;
+  protocol: string;
+  eventSchema: string;
+  sandbox: string;
+  traceId: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'model';
   text: string;
   timestamp: number;
   modelUsed?: string;
+  coreAttestation?: CoreAttestation;
   places?: PlaceItem[];
   route?: RouteInfo;
   sources?: GroundingSource[];

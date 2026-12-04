@@ -189,8 +189,9 @@ export const Header: React.FC<HeaderProps> = ({
               isRTL ? 'left-0' : 'right-0'
             } mt-1 w-64 p-2 bg-white rounded-xl shadow-lg border border-slate-200 hidden group-hover:block z-30`}
           >
-            <div className="px-2 py-1 text-xs font-semibold text-slate-400 uppercase tracking-wider">
-              {t.geminiEngineTitle}
+            <div className="px-2 py-1 text-[10px] font-semibold text-blue-600 uppercase tracking-wider flex items-center justify-between">
+              <span>{t.geminiEngineTitle}</span>
+              <span className="font-mono text-[9px] text-slate-400">CORE 2.6 PRO</span>
             </div>
             <button
               onClick={() => onSelectModel('gemini-4-hydrogen')}
@@ -311,7 +312,9 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 text-[11px] font-medium text-slate-700 transition cursor-pointer"
           >
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span className="hidden md:inline font-mono text-[10px]">NETSECUREPRO.CA</span>
+            <span className="hidden md:inline font-mono text-[10px]">
+              NETSECUREPRO • CORE 2.6 PRO
+            </span>
           </button>
           <a
             href="/assets/aistudio/NETSECUREPRO_CA_LICENSE_766bd274.txt"

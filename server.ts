@@ -171,42 +171,54 @@ async function startServer() {
     return res.json({ valid: true });
   });
 
-  // Certificate integrity & authenticity verification endpoint
+  // Certificate & GEMINI CORE 2.6 PRO pipeline verification endpoint
   app.get("/api/verify-certificate", async (_req, res) => {
     try {
       const certPath = path.join(process.cwd(), "public", "assets", "aistudio", "NETSECUREPRO_CA_LICENSE_766bd274.txt");
       const metaPath = path.join(process.cwd(), "public", "assets", "aistudio", "METADATA_120fbe4b.json");
+      const readmePath = path.join(process.cwd(), "public", "assets", "aistudio", "README_71db3490.md");
 
-      const [certContent, metaRaw] = await Promise.all([
+      const [certContent, metaRaw, readmeContent] = await Promise.all([
         fs.readFile(certPath, "utf8"),
         fs.readFile(metaPath, "utf8"),
+        fs.readFile(readmePath, "utf8"),
       ]);
 
       const sha256Certificate = crypto.createHash("sha256").update(certContent, "utf8").digest("hex");
       const sha256Metadata = crypto.createHash("sha256").update(metaRaw, "utf8").digest("hex");
+      const sha256Readme = crypto.createHash("sha256").update(readmeContent, "utf8").digest("hex");
 
       const metaJson = JSON.parse(metaRaw);
       const hasLicense = certContent.includes("LICENSE NETSECUREPRO.CA");
       const hasKernel = certContent.includes("GEMINI CORE V7 PRO FINAL");
+      const hasCore26Pro = metaJson?.module?.name === "GEMINI CORE" && metaJson?.module?.version === "2.6 PRO" && readmeContent.includes("GEMINI CORE 2.6 PRO");
       const hasSignature = certContent.includes("ZOUBIROU-IA-2025");
       const hasExportDate = certContent.includes("2026-11-30T17:08:42.424Z");
       const sealVerified = metaJson?.security?.seal_verified === true;
       const orcidValid = metaJson?.author?.orcid === "0009-0007-7571-3178";
 
-      const verified = hasLicense && hasKernel && hasSignature && hasExportDate && sealVerified && orcidValid;
+      const verified = hasLicense && hasKernel && hasCore26Pro && hasSignature && hasExportDate && sealVerified && orcidValid;
 
       return res.json({
         verified,
         license: "LICENSE NETSECUREPRO.CA",
         engine: "GEMINI CORE V7 PRO FINAL",
         moduleVersion: `${metaJson?.module?.name || "GEMINI CORE"} ${metaJson?.module?.version || "2.6 PRO"}`,
+        releaseTag: metaJson?.module?.release_tag || "2.6.0",
+        namespace: metaJson?.module?.namespace || "ia22.core.cockpit.gemini",
+        doctrine: "IA22_LOGIC",
         iaLogicSignature: "ZOUBIROU-IA-2025",
         exportDate: "2026-11-30T17:08:42.424Z",
         author: metaJson?.author?.full_name || "Zoubirou Mohammed Ilyes",
         orcid: metaJson?.author?.orcid || "0009-0007-7571-3178",
         protocol: metaJson?.traceability?.protocol || "SIGN_LOGIC",
+        eventSchema: metaJson?.traceability?.event_schema || "z-h202.ia",
+        dataStandard: metaJson?.traceability?.data_standard || "ISO_DOC_COMPLIANT_V1",
+        sandbox: metaJson?.security?.sandbox || "ia22.sandbox.secure.v3",
+        sovereigntyLevel: metaJson?.security?.sovereignty_level || "local-first",
         sha256Certificate,
         sha256Metadata,
+        sha256Readme,
         verifiedAt: new Date().toISOString(),
       });
     } catch (err) {
@@ -510,6 +522,15 @@ Ensure all coordinates are realistic and correspond to real-world locations. Nev
         route,
         sources: uniqueSources,
         modelUsed: model,
+        coreAttestation: {
+          module: "GEMINI CORE 2.6 PRO",
+          releaseTag: "2.6.0",
+          namespace: "ia22.core.cockpit.gemini",
+          protocol: "SIGN_LOGIC",
+          eventSchema: "z-h202.ia",
+          sandbox: "ia22.sandbox.secure.v3",
+          traceId: `z-h202-${crypto.randomUUID().slice(0, 8)}`,
+        },
       });
     } catch (error: unknown) {
       const rawMsg = error instanceof Error ? error.message : String(error || "Internal Server Error");

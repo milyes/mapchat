@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   ShieldCheck,
   X,
@@ -25,19 +25,12 @@ import {
   README_DOC_PATH,
 } from '../types';
 import { SupportedLanguage } from '../i18n/translations';
+import { GEMINI_CORE_26_PRO, GeminiCoreStatus, verifyGeminiCorePipeline } from '../core/geminiCore';
 
 interface CertificationModalProps {
   isOpen: boolean;
   onClose: () => void;
   language: SupportedLanguage;
-}
-
-interface VerificationResult {
-  verified: boolean;
-  sha256Certificate?: string;
-  sha256Metadata?: string;
-  verifiedAt?: string;
-  error?: string;
 }
 
 export const CertificationModal: React.FC<CertificationModalProps> = ({
@@ -46,34 +39,47 @@ export const CertificationModal: React.FC<CertificationModalProps> = ({
   language,
 }) => {
   const [isVerifying, setIsVerifying] = useState(false);
-  const [verification, setVerification] = useState<VerificationResult | null>(null);
+  const [verification, setVerification] = useState<GeminiCoreStatus | null>(null);
 
-  if (!isOpen) return null;
-
-  const isAr = language === 'ar';
-  const meta = IA22_CERTIFICATION_METADATA;
-
-  const handleVerifyCertificate = async () => {
+  const handleVerifyCertificate = useCallback(async () => {
     setIsVerifying(true);
     try {
-      const res = await fetch('/api/verify-certificate');
-      const data = await res.json();
-      setVerification({
-        verified: Boolean(res.ok && data.verified),
-        sha256Certificate: data.sha256Certificate,
-        sha256Metadata: data.sha256Metadata,
-        verifiedAt: data.verifiedAt,
-        error: data.error,
-      });
+      const result = await verifyGeminiCorePipeline();
+      setVerification(result);
     } catch (err) {
       setVerification({
         verified: false,
+        module: GEMINI_CORE_26_PRO.fullTitle,
+        releaseTag: GEMINI_CORE_26_PRO.releaseTag,
+        namespace: GEMINI_CORE_26_PRO.namespace,
+        engine: GEMINI_CORE_26_PRO.engine,
+        license: GEMINI_CORE_26_PRO.license,
+        doctrine: GEMINI_CORE_26_PRO.doctrine,
+        iaLogicSignature: GEMINI_CORE_26_PRO.signature,
+        protocol: GEMINI_CORE_26_PRO.protocol,
+        eventSchema: GEMINI_CORE_26_PRO.eventSchema,
+        dataStandard: GEMINI_CORE_26_PRO.dataStandard,
+        sandbox: GEMINI_CORE_26_PRO.sandbox,
+        sovereigntyLevel: GEMINI_CORE_26_PRO.sovereigntyLevel,
+        author: IA22_CERTIFICATION_METADATA.author.fullName,
+        orcid: IA22_CERTIFICATION_METADATA.author.orcid,
         error: err instanceof Error ? err.message : 'Verification error',
       });
     } finally {
       setIsVerifying(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      handleVerifyCertificate();
+    }
+  }, [isOpen, handleVerifyCertificate]);
+
+  if (!isOpen) return null;
+
+  const isAr = language === 'ar';
+  const meta = IA22_CERTIFICATION_METADATA;
 
   return (
     <div
@@ -94,8 +100,8 @@ export const CertificationModal: React.FC<CertificationModalProps> = ({
             <div>
               <h3 className="text-sm sm:text-base font-bold text-slate-900">
                 {isAr
-                  ? 'شهادة النواة السيادية والتوثيق الرسمي • IA22_LOGIC'
-                  : 'Certification Souveraine & Documentation • IA22_LOGIC'}
+                  ? 'نواة GEMINI CORE 2.6 PRO والتوثيق الرسمي • IA22_LOGIC'
+                  : 'GEMINI CORE 2.6 PRO • Certification Souveraine & IA22_LOGIC'}
               </h3>
               <p className="text-xs text-slate-500">
                 {LICENSE_NAME} • {CORE_ENGINE}
@@ -206,6 +212,12 @@ export const CertificationModal: React.FC<CertificationModalProps> = ({
                     <div>
                       <span className="text-slate-400">SHA-256 Metadata : </span>
                       <span className="text-slate-900">{verification.sha256Metadata}</span>
+                    </div>
+                  )}
+                  {verification.sha256Readme && (
+                    <div>
+                      <span className="text-slate-400">SHA-256 README : </span>
+                      <span className="text-slate-900">{verification.sha256Readme}</span>
                     </div>
                   )}
                 </div>
