@@ -55,11 +55,23 @@ export interface Translations {
   askChatbot: string;
   openGoogleMaps: string;
   fallbackNotice: string;
+  quotaFallbackNotice: string;
   addKey: string;
   selectedPoint: string;
   askAboutHere: string;
   stopsPlotted: string;
   categories: Record<CategoryType, string>;
+  weather: {
+    title: string;
+    loading: string;
+    unavailable: string;
+    feelsLike: string;
+    humidity: string;
+    wind: string;
+    precipitation: string;
+    refresh: string;
+    mapCenterLabel: string;
+  };
 
   // Place & Route Cards
   viewOnMap: string;
@@ -138,7 +150,9 @@ export const TRANSLATIONS: Record<SupportedLanguage, Translations> = {
     askChatbot: 'Demander à l\'assistant',
     openGoogleMaps: 'Ouvrir dans Google Maps',
     fallbackNotice:
-      'Mode carte interactive simulée actif. Ajoutez une clé Google Maps pour les tuiles satellite et vectorielles.',
+      'Mode carte interactive simulée actif. Connectez Google Maps ou activez « Essayer sans frais » pour les tuiles satellite et vectorielles.',
+    quotaFallbackNotice:
+      'Quota Google Maps dépassé ou clé restreinte. Mode carte interactive simulée activé automatiquement en secours.',
     addKey: 'Ajouter Clé',
     selectedPoint: 'Point sélectionné :',
     askAboutHere: 'Explorer ce point',
@@ -153,6 +167,17 @@ export const TRANSLATIONS: Record<SupportedLanguage, Translations> = {
       transit: 'Transport',
       shopping: 'Shopping',
       other: 'Lieu',
+    },
+    weather: {
+      title: 'Météo actuelle',
+      loading: 'Chargement météo...',
+      unavailable: 'Météo indisponible',
+      feelsLike: 'Ressenti',
+      humidity: 'Humidité',
+      wind: 'Vent',
+      precipitation: 'Précip.',
+      refresh: 'Actualiser la météo',
+      mapCenterLabel: 'Zone affichée',
     },
 
     viewOnMap: 'Voir sur la carte',
@@ -279,7 +304,9 @@ export const TRANSLATIONS: Record<SupportedLanguage, Translations> = {
     askChatbot: 'اسأل المساعد',
     openGoogleMaps: 'فتح في خرائط جوجل',
     fallbackNotice:
-      'تم تفعيل الخريطة التفاعلية البديلة. أضف مفتاح Google Maps لعرض صور الأقمار الصناعية والشوارع.',
+      'تم تفعيل الخريطة التفاعلية البديلة. أضف مفتاح Google Maps أو فعّل الخيار المجاني لعرض خرائط الأقمار الصناعية والشوارع.',
+    quotaFallbackNotice:
+      'تم تجاوز حصة Google Maps أو تعذر التحقق من المفتاح. تم تفعيل الخريطة البديلة تلقائياً.',
     addKey: 'إضافة مفتاح',
     selectedPoint: 'النقطة المحددة:',
     askAboutHere: 'استكشف هذه النقطة',
@@ -294,6 +321,17 @@ export const TRANSLATIONS: Record<SupportedLanguage, Translations> = {
       transit: 'مواصلات',
       shopping: 'تسوق',
       other: 'مكان',
+    },
+    weather: {
+      title: 'الطقس الحالي',
+      loading: 'جاري جلب الطقس...',
+      unavailable: 'بيانات الطقس غير متوفرة',
+      feelsLike: 'الإحساس',
+      humidity: 'الرطوبة',
+      wind: 'الرياح',
+      precipitation: 'الأمطار',
+      refresh: 'تحديث الطقس',
+      mapCenterLabel: 'المنطقة المعروضة',
     },
 
     viewOnMap: 'عرض على الخريطة',

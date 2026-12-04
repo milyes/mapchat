@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Key, ExternalLink, X, Check, ShieldAlert, Sparkles, Map } from 'lucide-react';
 import { Translations, SupportedLanguage } from '../i18n/translations';
 
@@ -6,6 +6,7 @@ interface ApiKeyModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentKey: string;
+  keySource?: 'env' | 'local' | 'none';
   onSaveKey: (key: string) => void;
   language?: SupportedLanguage;
   t?: Translations;
@@ -15,6 +16,7 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
   isOpen,
   onClose,
   currentKey,
+  keySource = 'none',
   onSaveKey,
   language = 'fr',
   t,
@@ -22,6 +24,10 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
   const [keyValue, setKeyValue] = useState(currentKey);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const isRTL = language === 'ar';
+
+  useEffect(() => {
+    setKeyValue(currentKey);
+  }, [currentKey, isOpen]);
 
   if (!isOpen) return null;
 
@@ -66,6 +72,17 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
 
         {/* Modal Content */}
         <div className="p-6 space-y-4 text-xs text-slate-600">
+          {keySource === 'env' && currentKey && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-3.5 py-2.5 text-[11px] flex items-center gap-2">
+              <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>
+                {isRTL
+                  ? 'تم اكتشاف مفتاح Google Maps تلقائياً من بيئة التشغيل (AI Studio / .env).'
+                  : 'Clé Google Maps détectée automatiquement depuis Google AI Studio / .env.'}
+              </span>
+            </div>
+          )}
+
           <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-3.5 space-y-2">
             <div className="flex items-center gap-2 font-semibold text-blue-900 text-xs">
               <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
@@ -100,7 +117,9 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                 />
               </div>
               <p className="text-[11px] text-slate-400 mt-1">
-                Saved in client storage for this session, or configure <code>VITE_GOOGLE_MAPS_API_KEY</code> in <code>.env</code>.
+                {isRTL
+                  ? 'يُقرأ تلقائياً من VITE_GOOGLE_MAPS_API_KEY أو GOOGLE_MAPS_API_KEY.'
+                  : 'Chargée automatiquement depuis VITE_GOOGLE_MAPS_API_KEY ou GOOGLE_MAPS_API_KEY.'}
               </p>
             </div>
 

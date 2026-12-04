@@ -41,6 +41,10 @@ export const PlaceCard: React.FC<PlaceCardProps> = ({
 }) => {
   const cat = CATEGORY_COLORS[place.category] || CATEGORY_COLORS.other;
   const isRTL = language === 'ar';
+  const displayName = isRTL && place.nameAr ? place.nameAr : place.name;
+  const displayAddress = isRTL && place.addressAr ? place.addressAr : place.address;
+  const displayHours = isRTL && place.hoursAr ? place.hoursAr : place.hours;
+  const displayHighlight = isRTL && place.highlightAr ? place.highlightAr : place.highlight;
 
   return (
     <div
@@ -67,7 +71,7 @@ export const PlaceCard: React.FC<PlaceCardProps> = ({
             )}
           </div>
           <h4 className="font-semibold text-sm text-slate-900 mt-1 leading-snug">
-            {place.name}
+            {displayName}
           </h4>
         </div>
 
@@ -86,23 +90,23 @@ export const PlaceCard: React.FC<PlaceCardProps> = ({
 
       <p className="text-xs text-slate-600 mt-1.5 flex items-start gap-1">
         <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-        <span className="line-clamp-2">{place.address}</span>
+        <span className="line-clamp-2">{displayAddress}</span>
       </p>
 
-      {place.hours && (
+      {displayHours && (
         <div className="flex items-center gap-1.5 text-xs text-slate-600 mt-1.5 font-medium">
           <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-          <span>{place.hours}</span>
+          <span>{displayHours}</span>
         </div>
       )}
 
-      {place.highlight && (
+      {displayHighlight && (
         <p
           className={`text-xs text-slate-600 bg-slate-50 p-2 rounded-lg mt-2 italic ${
             isRTL ? 'border-r-2 border-blue-400' : 'border-l-2 border-blue-400'
           }`}
         >
-          "{place.highlight}"
+          "{displayHighlight}"
         </p>
       )}
 
@@ -133,7 +137,7 @@ export const PlaceCard: React.FC<PlaceCardProps> = ({
           href={
             place.mapsUrl ||
             `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-              `${place.name} ${place.address}`
+              `${displayName} ${displayAddress}`
             )}`
           }
           target="_blank"

@@ -103,6 +103,7 @@ async function startServer() {
     const rawKey = (
       process.env.VITE_GOOGLE_MAPS_API_KEY ||
       process.env.GOOGLE_MAPS_API_KEY ||
+      process.env.MAPS_API_KEY ||
       ""
     ).trim();
     // Validate that the key matches valid Google Maps API Key structure (starts with AIza and sufficient length)
@@ -110,6 +111,7 @@ async function startServer() {
     res.json({
       hasGeminiKey: Boolean(process.env.GEMINI_API_KEY || process.env.API_KEY),
       mapsKey,
+      mapsKeySource: mapsKey ? "env" : "none",
       license: "LICENSE NETSECUREPRO.CA",
       engine: "GEMINI CORE V7 PRO FINAL",
       iaLogicSignature: "ZOUBIROU-IA-2025",
@@ -213,6 +215,134 @@ async function startServer() {
     }
   });
 
+  // Helper to translate WMO weather codes to FR/AR condition text & kind
+  function mapWmoWeather(code: number, isAr: boolean): { text: string; kind: string } {
+    if (code === 0) return { text: isAr ? "سماء صافية" : "Ciel dégagé", kind: "clear" };
+    if (code === 1 || code === 2) return { text: isAr ? "غائم جزئياً" : "Partiellement nuageux", kind: "partly_cloudy" };
+    if (code === 3) return { text: isAr ? "غائم كلياً" : "Couvert", kind: "cloudy" };
+    if (code === 45 || code === 48) return { text: isAr ? "ضباب" : "Brouillard", kind: "fog" };
+    if (code >= 51 && code <= 57) return { text: isAr ? "رذاذ خفيف" : "Bruine", kind: "drizzle" };
+    if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { text: isAr ? "أمطار" : "Pluie", kind: "rain" };
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return { text: isAr ? "ثلوج" : "Neige", kind: "snow" };
+    if (code >= 95) return { text: isAr ? "عاصفة رعدية" : "Orage", kind: "storm" };
+    return { text: isAr ? "متقلب" : "Variable", kind: "partly_cloudy" };
+  }
+
+  function mapGoogleConditionType(type: string): string {
+    const t = (type || "").toUpperCase();
+    if (t.includes("THUNDER") || t.includes("STORM")) return "storm";
+    if (t.includes("SNOW") || t.includes("SLEET") || t.includes("HAIL")) return "snow";
+    if (t.includes("RAIN") || t.includes("SHOWERS")) return "rain";
+    if (t.includes("DRIZZLE")) return "drizzle";
+    if (t.includes("FOG") || t.includes("MIST") || t.includes("HAZE")) return "fog";
+    if (t.includes("CLOUDY") && t.includes("PARTLY")) return "partly_cloudy";
+    if (t.includes("CLOUD") || t.includes("OVERCAST")) return "cloudy";
+    return "clear";
+  }
+
+  // Current weather conditions endpoint (Google Maps Weather API + live Open-Meteo fallback)
+  app.get("/api/weather", async (req, res) => {
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    const lang = req.query.lang === "ar" ? "ar" : "fr";
+    const isAr = lang === "ar";
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+      return res.status(400).json({ error: "Valid lat and lng query parameters are required." });
+    }
+
+    const headerKey = typeof req.headers["x-maps-key"] === "string" ? req.headers["x-maps-key"].trim() : "";
+    const envKey = (process.env.VITE_GOOGLE_MAPS_API_KEY || process.env.GOOGLE_MAPS_API_KEY || "").trim();
+    const candidateKey = headerKey.startsWith("AIza") && headerKey.length >= 25
+      ? headerKey
+      : envKey.startsWith("AIza") && envKey.length >= 25
+      ? envKey
+      : "";
+
+    // 1. Try Google Maps Platform Weather API if a valid Maps API key is configured
+    if (candidateKey) {
+      try {
+        const gmpUrl = new URL("https://weather.googleapis.com/v1/currentConditions:lookup");
+        gmpUrl.searchParams.set("key", candidateKey);
+        gmpUrl.searchParams.set("location.latitude", lat.toFixed(5));
+        gmpUrl.searchParams.set("location.longitude", lng.toFixed(5));
+        gmpUrl.searchParams.set("unitsSystem", "METRIC");
+        gmpUrl.searchParams.set("languageCode", lang);
+
+        const gmpRes = await fetch(gmpUrl.toString(), {
+          method: "GET",
+          headers: {
+            "X-Goog-Maps-Solution-ID": "gmp_mcp_codeassist_v1_aistudio",
+          },
+        });
+
+        if (gmpRes.ok) {
+          const data = await gmpRes.json();
+          return res.json({
+            lat,
+            lng,
+            temperature: Number(data?.temperature?.degrees ?? 0),
+            feelsLike: typeof data?.feelsLikeTemperature?.degrees === "number" ? data.feelsLikeTemperature.degrees : undefined,
+            humidity: typeof data?.relativeHumidity === "number" ? data.relativeHumidity : undefined,
+            windSpeed: typeof data?.wind?.speed?.value === "number" ? data.wind.speed.value : undefined,
+            precipitation: typeof data?.precipitation?.qpf?.quantity === "number" ? data.precipitation.qpf.quantity : undefined,
+            cloudCover: typeof data?.cloudCover === "number" ? data.cloudCover : undefined,
+            uvIndex: typeof data?.uvIndex === "number" ? data.uvIndex : undefined,
+            isDaytime: data?.isDaytime !== false,
+            conditionText: data?.weatherCondition?.description?.text || (isAr ? "صافي" : "Dégagé"),
+            conditionKind: mapGoogleConditionType(data?.weatherCondition?.type || ""),
+            iconUrl: data?.weatherCondition?.iconBaseUri ? `${data.weatherCondition.iconBaseUri}.svg` : undefined,
+            timezone: data?.timeZone?.id,
+            observedAt: data?.currentTime,
+            source: "google_weather",
+          });
+        }
+      } catch (err) {
+        console.warn("Google Weather API unavailable, falling back to Open-Meteo:", err instanceof Error ? err.message : err);
+      }
+    }
+
+    // 2. Live Open-Meteo fallback (real-time meteorological conditions without API key)
+    try {
+      const omUrl = new URL("https://api.open-meteo.com/v1/forecast");
+      omUrl.searchParams.set("latitude", lat.toFixed(4));
+      omUrl.searchParams.set("longitude", lng.toFixed(4));
+      omUrl.searchParams.set(
+        "current",
+        "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,wind_speed_10m"
+      );
+      omUrl.searchParams.set("timezone", "auto");
+
+      const omRes = await fetch(omUrl.toString());
+      if (!omRes.ok) {
+        throw new Error(`Open-Meteo responded with ${omRes.status}`);
+      }
+      const omData = await omRes.json();
+      const cur = omData?.current || {};
+      const wmo = mapWmoWeather(Number(cur.weather_code ?? 0), isAr);
+
+      return res.json({
+        lat,
+        lng,
+        temperature: Number(cur.temperature_2m ?? 0),
+        feelsLike: typeof cur.apparent_temperature === "number" ? cur.apparent_temperature : undefined,
+        humidity: typeof cur.relative_humidity_2m === "number" ? cur.relative_humidity_2m : undefined,
+        windSpeed: typeof cur.wind_speed_10m === "number" ? cur.wind_speed_10m : undefined,
+        precipitation: typeof cur.precipitation === "number" ? cur.precipitation : undefined,
+        cloudCover: typeof cur.cloud_cover === "number" ? cur.cloud_cover : undefined,
+        isDaytime: Number(cur.is_day ?? 1) === 1,
+        conditionText: wmo.text,
+        conditionKind: wmo.kind,
+        timezone: omData?.timezone,
+        observedAt: cur.time,
+        source: "open_meteo",
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to load weather";
+      return res.status(502).json({ error: msg });
+    }
+  });
+
   // Chat endpoint
   app.post("/api/chat", async (req, res) => {
     try {
@@ -252,8 +382,8 @@ async function startServer() {
 
       const langDirective =
         language === "ar"
-          ? "USER PREFERRED LANGUAGE: Arabic (العربية). You MUST reply in fluent Arabic (العربية), providing natural Arabic descriptions, cultural context, and names while maintaining the structured JSON code blocks format."
-          : "USER PREFERRED LANGUAGE: French (Français). You MUST reply in fluent French (Français), providing natural French descriptions, historical context, and tips while maintaining the structured JSON code blocks format.";
+          ? "USER PREFERRED LANGUAGE: Arabic (العربية). You MUST reply in fluent Arabic (العربية), and write ALL JSON place/route fields (`name`, `address`, `hours`, `highlight`, `title`, `stepDescription`) in clear natural Arabic matching the Arabic response."
+          : "USER PREFERRED LANGUAGE: French (Français). You MUST reply in fluent French (Français), and write ALL JSON place/route fields (`name`, `address`, `hours`, `highlight`, `title`, `stepDescription`) in clear natural French matching the French response.";
 
       const systemInstruction = `[SYSTEM IDENTITY & ENGINE]:
 Certificate: NETSECUREPRO — CERTIFICAT DE LICENCE & NOYAU
@@ -270,7 +400,7 @@ ${baseRolePrompt}
 ${mapContextPrompt}
 
 ALGERIA & MULTILINGUAL EXPERTISE:
-You are exceptionally knowledgeable about Algeria (its 58 wilayas, Algiers Casbah, Notre-Dame d'Afrique, Maqam Echahid, Hamma botanical garden, Constantine suspension bridges, Oran Fort Santa Cruz & Front de mer, Tlemcen Zianid palaces, UNESCO Roman ruins of Tipasa and Timgad, M'zab Valley in Ghardaïa, and Tassili n'Ajjer/Djanet). You comfortably understand and respond in French, Arabic, and English according to user input.
+You are exceptionally knowledgeable about Algeria (its 58 wilayas including Alger, Oran, Constantine, Annaba, Tlemcen, Tipaza, Ghardaïa, Batna, Béjaïa, Djanet; Algiers Casbah, Notre-Dame d'Afrique, Maqam Echahid, Hamma botanical garden, Constantine suspension bridges, Oran Fort Santa Cruz & Front de mer, Tlemcen Zianid palaces, UNESCO Roman ruins of Tipasa and Timgad, M'zab Valley in Ghardaïa, and Tassili n'Ajjer/Djanet). You comfortably understand and respond in French, Arabic, and English according to user input.
 
 CORE DIRECTIVES:
 1. Provide accurate, real-world, grounded location information using Google Search & Google Maps data (exact addresses, opening hours, verified ratings, price ranges, and standout highlights).
@@ -280,16 +410,16 @@ Whenever you recommend, mention, or describe specific real-world venues, landmar
 \`\`\`json:places
 [
   {
-    "name": "Exact Name",
+    "name": "Exact Name in active language (FR or AR)",
     "lat": 36.7538,
     "lng": 3.0588,
-    "address": "Full Street Address, City",
+    "address": "Full Street Address, City in active language",
     "category": "sight" | "restaurant" | "cafe" | "hotel" | "park" | "museum" | "transit" | "shopping" | "other",
     "rating": 4.7,
     "reviewCount": 12400,
     "priceLevel": "$$",
-    "hours": "Open 9:00 AM - 11:45 PM",
-    "highlight": "Short 1-sentence distinguishing feature or specialty",
+    "hours": "Open hours in active language",
+    "highlight": "Short 1-sentence distinguishing feature in active language",
     "mapsUrl": "https://www.google.com/maps/search/?api=1&query=..."
   }
 ]

@@ -12,17 +12,21 @@ export type CategoryType =
 export interface PlaceItem {
   id: string;
   name: string;
+  nameAr?: string;
   lat: number;
   lng: number;
   address: string;
+  addressAr?: string;
   category: CategoryType;
   rating?: number;
   reviewCount?: number;
   priceLevel?: string;
   openNow?: boolean;
   hours?: string;
+  hoursAr?: string;
   description?: string;
   highlight?: string;
+  highlightAr?: string;
   mapsUrl?: string;
   website?: string;
 }
@@ -77,6 +81,43 @@ export interface MapViewport {
   center: { lat: number; lng: number };
   zoom: number;
   selectedPlaceId?: string | null;
+}
+
+export interface CameraCommand {
+  lat: number;
+  lng: number;
+  zoom: number;
+  bounds?: Array<{ lat: number; lng: number }>;
+  seq: number;
+}
+
+export type WeatherConditionKind =
+  | 'clear'
+  | 'partly_cloudy'
+  | 'cloudy'
+  | 'fog'
+  | 'drizzle'
+  | 'rain'
+  | 'snow'
+  | 'storm';
+
+export interface WeatherInfo {
+  lat: number;
+  lng: number;
+  temperature: number;
+  feelsLike?: number;
+  humidity?: number;
+  windSpeed?: number;
+  precipitation?: number;
+  cloudCover?: number;
+  uvIndex?: number;
+  isDaytime: boolean;
+  conditionText: string;
+  conditionKind: WeatherConditionKind;
+  iconUrl?: string;
+  timezone?: string;
+  observedAt?: string;
+  source: 'google_weather' | 'open_meteo';
 }
 
 export const LICENSE_NAME = 'LICENSE NETSECUREPRO.CA';
