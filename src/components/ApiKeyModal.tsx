@@ -1,11 +1,14 @@
-import React, { useState } from 'react';
-import { Key, ExternalLink, X, Check, ShieldAlert, Sparkles, Map } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ExternalLink, X, Check, Sparkles, Map } from 'lucide-react';
+import { Language } from '../types';
+import { TRANSLATIONS } from '../i18n/translations';
 
 interface ApiKeyModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentKey: string;
   onSaveKey: (key: string) => void;
+  lang: Language;
 }
 
 export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
@@ -13,9 +16,15 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
   onClose,
   currentKey,
   onSaveKey,
+  lang,
 }) => {
   const [keyValue, setKeyValue] = useState(currentKey);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const t = TRANSLATIONS[lang].apiKeyModal;
+
+  useEffect(() => {
+    setKeyValue(currentKey);
+  }, [currentKey]);
 
   if (!isOpen) return null;
 
@@ -30,69 +39,68 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full border border-slate-200 overflow-hidden">
-        {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+    <div
+      dir={lang === 'ar' ? 'rtl' : 'ltr'}
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+    >
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl max-w-lg w-full border border-slate-200 dark:border-slate-700 overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
               <Map className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-base font-semibold text-slate-900">
-                Google Maps Platform Setup
+              <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                {t.title}
               </h3>
-              <p className="text-xs text-slate-500">
-                Configure your API key or free Maps Demo Key
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {t.subtitle}
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition"
+            className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Modal Content */}
-        <div className="p-6 space-y-4 text-xs text-slate-600">
-          <div className="bg-blue-50/70 border border-blue-100 rounded-xl p-3.5 space-y-2">
-            <div className="flex items-center gap-2 font-semibold text-blue-900 text-xs">
-              <Sparkles className="w-4 h-4 text-blue-600 shrink-0" />
-              <span>Free Prototyping Option: Maps Demo Key</span>
+        <div className="p-6 space-y-4 text-xs text-slate-600 dark:text-slate-300">
+          <div className="bg-blue-50/70 dark:bg-blue-950/40 border border-blue-100 dark:border-blue-800/60 rounded-xl p-3.5 space-y-2">
+            <div className="flex items-center gap-2 font-semibold text-blue-900 dark:text-blue-300 text-xs">
+              <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span>{t.demoTitle}</span>
             </div>
-            <p className="text-blue-800/90 leading-relaxed text-[11px]">
-              You can instantly mint a free <strong>Google Maps Demo Key</strong> for testing without requiring a billing account or complex cloud configuration.
+            <p className="text-blue-800/90 dark:text-blue-200/80 leading-relaxed text-[11px]">
+              {t.demoDesc}
             </p>
             <a
               href="https://mapsplatform.google.com/maps-demo-key?utm_campaign=gmp_mcp_codeassist_v1_aistudio"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:text-blue-700 underline text-[11px]"
+              className="inline-flex items-center gap-1 font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 underline text-[11px]"
             >
-              <span>Mint free Maps Demo Key</span>
+              <span>{t.mintDemo}</span>
               <ExternalLink className="w-3 h-3" />
             </a>
           </div>
 
           <form onSubmit={handleSave} className="space-y-3 pt-1">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Google Maps API Key (or Demo Key)
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1">
+                {t.label}
               </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={keyValue}
-                  onChange={(e) => setKeyValue(e.target.value)}
-                  placeholder="AIzaSy..."
-                  className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <p className="text-[11px] text-slate-400 mt-1">
-                Saved in client storage for this session, or configure <code>VITE_GOOGLE_MAPS_API_KEY</code> in <code>.env</code>.
-              </p>
+              <input
+                type="text"
+                dir="ltr"
+                value={keyValue}
+                onChange={(e) => setKeyValue(e.target.value)}
+                placeholder="AIzaSy..."
+                className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl focus:bg-white dark:focus:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">{t.hint}</p>
             </div>
 
             <div className="flex items-center justify-between pt-2">
@@ -100,9 +108,9 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                 href="https://console.cloud.google.com/google/maps-apis/credentials?utm_campaign=gmp_mcp_codeassist_v1_aistudio"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-800 underline"
+                className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 underline"
               >
-                <span>Google Cloud Console</span>
+                <span>{t.console}</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
 
@@ -110,9 +118,9 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition"
+                  className="px-3.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition"
                 >
-                  Cancel
+                  {t.cancel}
                 </button>
                 <button
                   type="submit"
@@ -121,22 +129,21 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                   {savedSuccess ? (
                     <>
                       <Check className="w-3.5 h-3.5" />
-                      <span>Saved!</span>
+                      <span>{t.saved}</span>
                     </>
                   ) : (
-                    <span>Apply Key</span>
+                    <span>{t.apply}</span>
                   )}
                 </button>
               </div>
             </div>
           </form>
 
-          {/* Compliance & restrictions note */}
-          <div className="border-t border-slate-100 pt-3 text-[10px] text-slate-400 space-y-1">
-            <div className="font-medium text-slate-500">Security Recommendation:</div>
-            <p>
-              In production, always restrict your Google Maps API keys by HTTP referrer and specific APIs to avoid unauthorized use.
-            </p>
+          <div className="border-t border-slate-100 dark:border-slate-800 pt-3 text-[10px] text-slate-400 space-y-1">
+            <div className="font-medium text-slate-500 dark:text-slate-300">
+              {t.securityTitle}
+            </div>
+            <p>{t.securityDesc}</p>
           </div>
         </div>
       </div>

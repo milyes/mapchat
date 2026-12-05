@@ -1,3 +1,5 @@
+export type Language = 'fr' | 'ar';
+
 export type CategoryType =
   | 'restaurant'
   | 'cafe'
@@ -12,19 +14,25 @@ export type CategoryType =
 export interface PlaceItem {
   id: string;
   name: string;
+  nameAr?: string;
   lat: number;
   lng: number;
   address: string;
+  addressAr?: string;
   category: CategoryType;
   rating?: number;
   reviewCount?: number;
   priceLevel?: string;
   openNow?: boolean;
   hours?: string;
+  hoursAr?: string;
   description?: string;
   highlight?: string;
+  highlightAr?: string;
   mapsUrl?: string;
   website?: string;
+  isUnesco?: boolean;
+  wilaya?: string;
 }
 
 export interface RouteWaypoint {
@@ -57,19 +65,26 @@ export interface ChatMessage {
   places?: PlaceItem[];
   route?: RouteInfo;
   sources?: GroundingSource[];
+  grounded?: boolean;
+  fallbackUsed?: boolean;
   isError?: boolean;
+  originalQuery?: string;
 }
 
-export type ModelId = 'gemini-3.5-flash' | 'gemini-3.1-flash-lite' | 'gemini-3.1-pro-preview';
+export type ModelId = 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite';
 
 export interface AssistantRole {
   id: string;
   name: string;
+  nameAr: string;
   iconName: string;
   description: string;
+  descriptionAr: string;
   defaultModel: ModelId;
   promptPlaceholder: string;
+  promptPlaceholderAr: string;
   suggestedQueries: string[];
+  suggestedQueriesAr: string[];
   systemPrompt: string;
 }
 
@@ -77,4 +92,24 @@ export interface MapViewport {
   center: { lat: number; lng: number };
   zoom: number;
   selectedPlaceId?: string | null;
+}
+
+export interface WeatherInfo {
+  city: string;
+  temperature: number;
+  windSpeed: number;
+  humidity?: number;
+  weatherCode: number;
+  condition: string;
+  isLive: boolean;
+}
+
+export interface CertificateInfo {
+  license: string;
+  core: string;
+  signature: string;
+  author: string;
+  repo: string;
+  verified: boolean;
+  issuedAt: string;
 }

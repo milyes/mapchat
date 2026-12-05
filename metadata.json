@@ -1,6 +1,6 @@
 {
-  "name": "Interactive Map Chatbot",
-  "description": "An interactive map-based chatbot using real-time Google Maps and search data to answer location-specific questions.",
+  "name": "MapChat Algérie — Assistant Géospatial FR/AR",
+  "description": "Assistant cartographique bilingue Français / Arabe pour explorer l'Algérie, ses wilayas, son patrimoine UNESCO, ses itinéraires et sa météo en direct.",
   "requestFramePermissions": [
     "geolocation"
   ],

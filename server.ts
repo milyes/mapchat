@@ -1,7 +1,7 @@
-import express from "express";
+import express, { Request, Response, NextFunction } from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, GenerateContentResponse } from "@google/genai";
 import dotenv from "dotenv";
 
 dotenv.config();
@@ -12,7 +12,9 @@ function getGenAI(): GoogleGenAI {
   if (!aiClient) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      throw new Error("GEMINI_API_KEY environment variable is not set. Please configure it in AI Studio.");
+      throw new Error(
+        "GEMINI_API_KEY environment variable is not set. Please configure it in Settings > Secrets."
+      );
     }
     aiClient = new GoogleGenAI({
       apiKey,
@@ -28,17 +30,23 @@ function getGenAI(): GoogleGenAI {
 
 interface PlaceExtraction {
   name: string;
+  nameAr?: string;
   lat: number;
   lng: number;
   address: string;
+  addressAr?: string;
   category: string;
   rating?: number;
   reviewCount?: number;
   priceLevel?: string;
   hours?: string;
+  hoursAr?: string;
   highlight?: string;
+  highlightAr?: string;
   mapsUrl?: string;
   website?: string;
+  isUnesco?: boolean;
+  wilaya?: string;
 }
 
 interface RouteExtraction {
@@ -59,7 +67,6 @@ function extractStructuredData(rawText: string): {
   let places: PlaceExtraction[] = [];
   let route: RouteExtraction | null = null;
 
-  // Extract ```json:places ... ``` or ```json_places ... ``` or ```places ... ```
   const placesRegex = /```(?:json:places|json_places|places)\s*([\s\S]*?)\s*```/i;
   const placesMatch = rawText.match(placesRegex);
   if (placesMatch && placesMatch[1]) {
@@ -76,7 +83,6 @@ function extractStructuredData(rawText: string): {
     }
   }
 
-  // Extract ```json:route ... ``` or ```route ... ```
   const routeRegex = /```(?:json:route|json_route|route)\s*([\s\S]*?)\s*```/i;
   const routeMatch = rawText.match(routeRegex);
   if (routeMatch && routeMatch[1]) {
@@ -94,34 +100,181 @@ function extractStructuredData(rawText: string): {
   return { cleanText, places, route };
 }
 
+function isGroundingRateLimitOrToolError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  return (
+    msg.includes("429") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("quota") ||
+    msg.includes("rate limit") ||
+    msg.includes("grounding") ||
+    msg.includes("google_search") ||
+    msg.includes("search")
+  );
+}
+
+function mapWeatherCodeToText(code: number, lang: "fr" | "ar"): string {
+  const frMap: Record<number, string> = {
+    0: "Ciel dégagé",
+    1: "Principalement dégagé",
+    2: "Partiellement nuageux",
+    3: "Couvert",
+    45: "Brouillard",
+    48: "Brouillard givrant",
+    51: "Bruine légère",
+    53: "Bruine modérée",
+    61: "Pluie légère",
+    63: "Pluie modérée",
+    65: "Pluie forte",
+    80: "Averses légères",
+    95: "Orage",
+  };
+  const arMap: Record<number, string> = {
+    0: "سماء صافية",
+    1: "صافي غالباً",
+    2: "غائم جزئياً",
+    3: "غائم",
+    45: "ضباب",
+    48: "ضباب كثيف",
+    51: "رذاذ خفيف",
+    53: "رذاذ معتدل",
+    61: "أمطار خفيفة",
+    63: "أمطار معتدلة",
+    65: "أمطار غزيرة",
+    80: "زخات مطرية",
+    95: "عاصفة رعدية",
+  };
+  const dict = lang === "ar" ? arMap : frMap;
+  return dict[code] || (lang === "ar" ? "طقس معتدل" : "Temps variable");
+}
+
 async function startServer() {
   const app = express();
   const PORT = 3000;
+  const expectedPasscode = (process.env.APP_PASSCODE || "1776").trim();
 
   app.use(express.json({ limit: "5mb" }));
 
-  // API Config endpoint
-  app.get("/api/config", (req, res) => {
-    const mapsKey =
-      process.env.VITE_GOOGLE_MAPS_API_KEY ||
-      process.env.GOOGLE_MAPS_API_KEY ||
-      "";
+  // =========================================================================
+  // ALL /api/* ROUTES STRICTLY REGISTERED BEFORE VITE MIDDLEWARE / STATIC FILES
+  // =========================================================================
+
+  // 1. Health check
+  app.get("/api/health", (_req, res) => {
     res.json({
-      hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
-      mapsKey,
+      status: "ok",
+      service: "MapChat Algérie FR/AR",
+      core: "GEMINI CORE V7 PRO FINAL",
+      signature: "ZOUBIROU-IA-2025",
+      license: "NETSECUREPRO.CA",
+      timestamp: new Date().toISOString(),
     });
   });
 
-  // Chat endpoint
+  // 2. Runtime config (auto-detects Google Maps key without requiring manual entry)
+  app.get("/api/config", (_req, res) => {
+    const mapsKey = (
+      process.env.VITE_GOOGLE_MAPS_API_KEY ||
+      process.env.GOOGLE_MAPS_API_KEY ||
+      ""
+    ).trim();
+    res.json({
+      hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
+      mapsKey,
+      passcodeRequired: Boolean(expectedPasscode),
+      defaultCenter: { lat: 36.7538, lng: 3.0588 }, // Alger, Algérie
+    });
+  });
+
+  // 3. Server-side passcode verification (APP_PASSCODE=1776)
+  app.post("/api/verify-passcode", (req, res) => {
+    const { passcode } = req.body || {};
+    const submitted = typeof passcode === "string" ? passcode.trim() : String(passcode || "").trim();
+    if (!expectedPasscode) {
+      return res.json({ valid: true });
+    }
+    if (submitted === expectedPasscode) {
+      return res.json({ valid: true, signature: "ZOUBIROU-IA-2025" });
+    }
+    return res.status(401).json({ valid: false, error: "Code d'accès invalide" });
+  });
+
+  // 4. Official Certification Verification endpoint
+  app.get("/api/verify-certificate", (_req, res) => {
+    res.json({
+      license: "LICENSE NETSECUREPRO.CA",
+      core: "GEMINI CORE V7 PRO FINAL • GEMINI CORE 2.6 PRO",
+      signature: "ZOUBIROU-IA-2025",
+      author: "Mohammed Ilyes Zoubirou",
+      repo: "milyes/mapchat-",
+      verified: true,
+      issuedAt: "2025",
+    });
+  });
+
+  // 5. Live Weather endpoint (Open-Meteo with graceful fallback)
+  app.get("/api/weather", async (req, res) => {
+    const lat = Number(req.query.lat) || 36.7538;
+    const lng = Number(req.query.lng) || 3.0588;
+    const city = typeof req.query.city === "string" && req.query.city.trim() ? req.query.city.trim() : "Alger";
+    const lang = req.query.lang === "ar" ? "ar" : "fr";
+
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lng.toFixed(4)}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto`;
+      const weatherRes = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeout);
+
+      if (!weatherRes.ok) {
+        throw new Error(`Open-Meteo HTTP ${weatherRes.status}`);
+      }
+      const data = (await weatherRes.json()) as {
+        current?: {
+          temperature_2m?: number;
+          relative_humidity_2m?: number;
+          weather_code?: number;
+          wind_speed_10m?: number;
+        };
+      };
+
+      const current = data.current || {};
+      const code = Number(current.weather_code ?? 0);
+
+      res.json({
+        city,
+        temperature: Math.round(Number(current.temperature_2m ?? 22)),
+        humidity: Math.round(Number(current.relative_humidity_2m ?? 55)),
+        windSpeed: Math.round(Number(current.wind_speed_10m ?? 12)),
+        weatherCode: code,
+        condition: mapWeatherCodeToText(code, lang),
+        isLive: true,
+      });
+    } catch (err) {
+      console.warn("Weather fetch fallback triggered:", err);
+      res.json({
+        city,
+        temperature: 22,
+        humidity: 58,
+        windSpeed: 14,
+        weatherCode: 1,
+        condition: mapWeatherCodeToText(1, lang),
+        isLive: false,
+      });
+    }
+  });
+
+  // 6. Chat endpoint with clean Search Grounding fallback
   app.post("/api/chat", async (req, res) => {
     try {
       const {
         message,
         history = [],
-        modelChoice = "gemini-3.5-flash",
+        modelChoice = "gemini-4-hydrogen",
         role = "local_guide",
+        lang = "fr",
         mapContext = null,
-      } = req.body;
+      } = req.body || {};
 
       if (!message || typeof message !== "string") {
         return res.status(400).json({ error: "Message is required" });
@@ -129,125 +282,162 @@ async function startServer() {
 
       const ai = getGenAI();
 
-      // System Instructions based on user selected role
       const roleDescriptions: Record<string, string> = {
         local_guide:
-          "You are an expert Local City Guide and Urban Explorer with real-time knowledge of neighborhoods, local secrets, ratings, and Google Maps places.",
+          "You are an expert Algerian Local Guide and Heritage Specialist with knowledge of Algerian wilayas, UNESCO World Heritage sites, neighborhoods, ratings, and Google Maps places.",
         travel_planner:
-          "You are an elite Travel & Itinerary Architect specializing in curated schedules, must-see sights, realistic travel times, and geographically logical routing.",
+          "You are an elite Travel & Itinerary Architect specializing in Algeria, curated schedules, must-see sights, realistic travel times, and geographically logical routing.",
         route_navigator:
-          "You are a Spatial Routing & Transit Specialist who helps users find optimal paths, walking tours, driving shortcuts, transit connections, and distance estimates.",
+          "You are a Spatial Routing & Transit Specialist for Algeria (Algiers Metro, Tramway, SNTF trains, cable cars, highways) who helps users find optimal paths, walking tours, and distances.",
         foodie_critic:
-          "You are a Michelin-grade Food & Culinary Connoisseur with up-to-date insight into authentic eateries, cafes, dietary options, reservation tips, and signature dishes.",
+          "You are an Algerian Gastronomy & Culinary Connoisseur with insight into authentic Algerian restaurants, historic Moorish cafes, traditional dishes, and signature pastries.",
       };
 
       const baseRolePrompt = roleDescriptions[role] || roleDescriptions.local_guide;
+      const responseLanguageInstruction =
+        lang === "ar"
+          ? "CRITICAL LANGUAGE RULE: Respond fluently in Arabic (العربية) unless the user explicitly writes in another language. Include Arabic names and details in your Markdown explanation."
+          : "CRITICAL LANGUAGE RULE: Respond fluently in French (Français) unless the user explicitly writes in another language. Provide clear, natural French explanations.";
 
       let mapContextPrompt = "";
       if (mapContext && typeof mapContext.lat === "number" && typeof mapContext.lng === "number") {
-        mapContextPrompt = `\n[CURRENT MAP VIEWPORT]: The user is currently viewing map coordinates Lat: ${mapContext.lat.toFixed(5)}, Lng: ${mapContext.lng.toFixed(5)} (Zoom level: ${mapContext.zoom || 13}${mapContext.cityName ? `, near ${mapContext.cityName}` : ""}). Prioritize places within or relevant to this visible area when appropriate.`;
+        mapContextPrompt = `\n[CURRENT MAP VIEWPORT]: The user is viewing Lat: ${mapContext.lat.toFixed(5)}, Lng: ${mapContext.lng.toFixed(5)} (Zoom: ${mapContext.zoom || 13}${mapContext.cityName ? `, Wilaya/City: ${mapContext.cityName}` : ", Algérie"}). Prioritize relevant Algerian places when appropriate.`;
       }
 
       const systemInstruction = `${baseRolePrompt}
+${responseLanguageInstruction}
 ${mapContextPrompt}
 
 CORE DIRECTIVES:
-1. Provide accurate, real-world, grounded location information using Google Search & Google Maps data (exact addresses, opening hours, verified ratings, price ranges, and standout highlights).
-2. Maintain natural conversational formatting in clear Markdown with bold place names, bulleted summaries, and engaging insights.
+1. Provide accurate, real-world location information focused on Algeria (and any location requested), including addresses, opening hours, ratings, and highlights.
+2. Format responses cleanly in Markdown with bold place names and concise bullet points.
 3. STRUCTURED DATA REQUIREMENT:
-Whenever you recommend, mention, or describe specific real-world venues, landmarks, restaurants, cafes, hotels, or points of interest, you MUST append a JSON code block at the very end of your response with the exact coordinates (latitude and longitude) and details, using this exact delimiter:
+Whenever you recommend or describe specific real-world venues, landmarks, restaurants, cafes, or points of interest, append a JSON code block at the end using this exact delimiter:
 \`\`\`json:places
 [
   {
-    "name": "Exact Name",
-    "lat": 48.8584,
-    "lng": 2.2945,
-    "address": "Full Street Address, City",
+    "name": "Exact Name in French/Latin",
+    "nameAr": "الاسم بالعربية",
+    "lat": 36.7844,
+    "lng": 3.0603,
+    "address": "Full Street Address, Wilaya, Algérie",
+    "addressAr": "العنوان الكامل بالعربية",
     "category": "sight" | "restaurant" | "cafe" | "hotel" | "park" | "museum" | "transit" | "shopping" | "other",
-    "rating": 4.7,
-    "reviewCount": 12400,
+    "rating": 4.8,
+    "reviewCount": 3200,
     "priceLevel": "$$",
-    "hours": "Open 9:00 AM - 11:45 PM",
-    "highlight": "Short 1-sentence distinguishing feature or specialty",
+    "hours": "09:00 - 18:00",
+    "highlight": "Short 1-sentence highlight in French",
+    "highlightAr": "وصف موجز بالعربية",
     "mapsUrl": "https://www.google.com/maps/search/?api=1&query=..."
   }
 ]
 \`\`\`
 
-4. ROUTE DATA REQUIREMENT (If user asks for a tour, walk, itinerary, or route between points):
-Provide a \`\`\`json:route\`\`\` block at the end with waypoints in chronological sequence:
+4. ROUTE DATA REQUIREMENT (If user asks for a tour, walk, itinerary, or route):
+Provide a \`\`\`json:route\`\`\` block at the end:
 \`\`\`json:route
 {
-  "title": "Historic Marais Walking Tour",
+  "title": "Route Title",
   "distance": "2.4 km",
-  "duration": "35 mins walk",
+  "duration": "35 min",
   "mode": "WALK",
   "waypoints": [
-    { "name": "Place des Vosges", "lat": 48.8554, "lng": 2.3658, "stepDescription": "Start at the central fountain square" },
-    { "name": "Musée Carnavalet", "lat": 48.8572, "lng": 2.3625, "stepDescription": "Walk 400m northwest along Rue des Francs-Bourgeois" }
+    { "name": "Start Point", "lat": 36.7844, "lng": 3.0603, "stepDescription": "Step description" }
   ],
   "instructions": ["Step 1...", "Step 2..."]
 }
 \`\`\`
-Ensure all coordinates are realistic and correspond to real-world locations. Never fabricate fictitious lat/lng numbers.`;
+Ensure all coordinates correspond to real-world locations. Never fabricate fictitious coordinates.`;
 
-      // Build conversation contents
-      // Prepare history items
       const contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = [];
 
-      for (const item of history) {
-        if (item.text && (item.role === "user" || item.role === "model")) {
-          contents.push({
-            role: item.role,
-            parts: [{ text: item.text }],
-          });
-        }
-      }
-
-      // Append current message
-      contents.push({
-        role: "user",
-        parts: [{ text: message }],
-      });
-
-      // Select valid model
-      const validModels: Record<string, string> = {
-        "gemini-3.5-flash": "gemini-3.5-flash",
-        "gemini-3.1-flash-lite": "gemini-3.1-flash-lite",
-        "gemini-3.1-pro-preview": "gemini-3.1-pro-preview",
-      };
-      const model = validModels[modelChoice] || "gemini-3.5-flash";
-
-      // Call Gemini with Search Grounding enabled
-      const response = await ai.models.generateContent({
-        model,
-        contents,
-        config: {
-          systemInstruction,
-          tools: [{ googleSearch: {} }],
-        },
-      });
-
-      const rawResponseText = response.text || "";
-      const { cleanText, places, route } = extractStructuredData(rawResponseText);
-
-      // Extract grounding sources
-      const sources: { title: string; url: string }[] = [];
-      const candidate = response.candidates?.[0];
-      const groundingChunks = (candidate as unknown as { groundingMetadata?: { groundingChunks?: Array<{ web?: { uri?: string; title?: string } }> } })?.groundingMetadata?.groundingChunks;
-
-      if (Array.isArray(groundingChunks)) {
-        for (const chunk of groundingChunks) {
-          if (chunk.web?.uri) {
-            sources.push({
-              title: chunk.web.title || new URL(chunk.web.uri).hostname,
-              url: chunk.web.uri,
+      if (Array.isArray(history)) {
+        for (const item of history) {
+          if (item && item.text && (item.role === "user" || item.role === "model")) {
+            contents.push({
+              role: item.role,
+              parts: [{ text: String(item.text) }],
             });
           }
         }
       }
 
-      // Deduplicate sources by URL
+      contents.push({
+        role: "user",
+        parts: [{ text: message }],
+      });
+
+      const validModels: Record<string, string> = {
+        "gemini-4-hydrogen": "gemini-4-hydrogen",
+        "gemini-3.1-flash-lite": "gemini-3.1-flash-lite",
+        "gemini-3.5-flash": "gemini-4-hydrogen",
+      };
+      const model = validModels[modelChoice] || "gemini-4-hydrogen";
+
+      let response: GenerateContentResponse;
+      let grounded = true;
+      let fallbackUsed = false;
+
+      try {
+        response = await ai.models.generateContent({
+          model,
+          contents,
+          config: {
+            systemInstruction,
+            tools: [{ googleSearch: {} }],
+          },
+        });
+      } catch (groundingError: unknown) {
+        if (isGroundingRateLimitOrToolError(groundingError)) {
+          console.warn(
+            "Google Search Grounding hit rate limit or tool restriction; falling back cleanly to direct generation:",
+            groundingError instanceof Error ? groundingError.message : groundingError
+          );
+          grounded = false;
+          fallbackUsed = true;
+          response = await ai.models.generateContent({
+            model,
+            contents,
+            config: {
+              systemInstruction,
+            },
+          });
+        } else {
+          throw groundingError;
+        }
+      }
+
+      const rawResponseText = response.text || "";
+      const { cleanText, places, route } = extractStructuredData(rawResponseText);
+
+      const sources: { title: string; url: string }[] = [];
+      if (grounded) {
+        const candidate = response.candidates?.[0];
+        const groundingChunks = (
+          candidate as unknown as {
+            groundingMetadata?: {
+              groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+            };
+          }
+        )?.groundingMetadata?.groundingChunks;
+
+        if (Array.isArray(groundingChunks)) {
+          for (const chunk of groundingChunks) {
+            if (chunk.web?.uri) {
+              try {
+                sources.push({
+                  title: chunk.web.title || new URL(chunk.web.uri).hostname,
+                  url: chunk.web.uri,
+                });
+              } catch {
+                // Skip invalid URI
+              }
+            }
+          }
+        }
+      }
+
       const uniqueSources = sources.filter(
         (src, idx, self) => idx === self.findIndex((s) => s.url === src.url)
       );
@@ -258,17 +448,44 @@ Ensure all coordinates are realistic and correspond to real-world locations. Nev
         route,
         sources: uniqueSources,
         modelUsed: model,
+        grounded,
+        fallbackUsed,
       });
     } catch (error: unknown) {
       console.error("Chat API Error:", error);
       const errMsg = error instanceof Error ? error.message : "Internal Server Error";
-      res.status(500).json({
+      const statusCode = errMsg.includes("429") || errMsg.includes("RESOURCE_EXHAUSTED") ? 429 : 500;
+      res.status(statusCode).json({
         error: errMsg,
       });
     }
   });
 
-  // Vite middleware in dev or static files in production
+  // 7. Catch-all for unknown /api/* routes — ALWAYS return JSON 404 (never HTML)
+  app.all("/api/*", (req, res) => {
+    res.status(404).json({
+      error: "Route API introuvable",
+      path: req.originalUrl,
+    });
+  });
+
+  // 8. Global Express Error Handler — guarantees JSON responses on /api/* errors
+  app.use((err: Error & { status?: number }, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) {
+      return next(err);
+    }
+    console.error("Express Global Error:", err);
+    if (req.path.startsWith("/api/")) {
+      return res.status(err.status || 500).json({
+        error: err.message || "Erreur interne du serveur API",
+      });
+    }
+    res.status(err.status || 500).send(err.message || "Internal Server Error");
+  });
+
+  // =========================================================================
+  // VITE MIDDLEWARE (DEV) OR STATIC ASSETS (PROD) — STRICTLY AFTER /api/*
+  // =========================================================================
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -278,13 +495,13 @@ Ensure all coordinates are realistic and correspond to real-world locations. Nev
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath));
-    app.get("*", (req, res) => {
+    app.get("*", (_req, res) => {
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`Map Chatbot server running on http://localhost:${PORT}`);
+    console.log(`MapChat Algérie server running on http://localhost:${PORT}`);
   });
 }
 
