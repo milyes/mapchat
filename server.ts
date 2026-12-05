@@ -7,15 +7,13 @@ import dotenv from "dotenv";
 dotenv.config();
 
 let aiClient: GoogleGenAI | null = null;
-let cachedApiKey = "";
 
 function getGenAI(): GoogleGenAI {
-  const apiKey = (process.env.GEMINI_API_KEY || process.env.API_KEY || "").trim();
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY environment variable is not set. Please configure it in Settings > Secrets.");
-  }
-  if (!aiClient || cachedApiKey !== apiKey) {
-    cachedApiKey = apiKey;
+  if (!aiClient) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      throw new Error("GEMINI_API_KEY environment variable is not set. Please configure it in AI Studio.");
+    }
     aiClient = new GoogleGenAI({
       apiKey,
       httpOptions: {
@@ -26,55 +24,6 @@ function getGenAI(): GoogleGenAI {
     });
   }
   return aiClient;
-}
-
-interface ParsedApiError {
-  httpStatus: number;
-  apiStatus?: string;
-  message: string;
-}
-
-function parseGeminiError(error: unknown): ParsedApiError {
-  const rawMessage = error instanceof Error ? error.message : String(error || "Internal Server Error");
-  const statusProp = (error as { status?: number; code?: number })?.status ?? (error as { code?: number })?.code;
-  let httpStatus = typeof statusProp === "number" && statusProp >= 400 && statusProp < 600 ? statusProp : 500;
-  let apiStatus: string | undefined;
-
-  const jsonMatch = rawMessage.match(/\{[\s\S]*\}/);
-  if (jsonMatch) {
-    try {
-      const parsed = JSON.parse(jsonMatch[0]);
-      const errObj = parsed?.error || parsed;
-      if (typeof errObj?.code === "number" && errObj.code >= 400 && errObj.code < 600) {
-        httpStatus = errObj.code;
-      }
-      if (typeof errObj?.status === "string") {
-        apiStatus = errObj.status;
-      }
-    } catch {
-      // Ignore JSON parse fallback
-    }
-  }
-
-  if (rawMessage.includes("429") || rawMessage.includes("RESOURCE_EXHAUSTED")) {
-    httpStatus = 429;
-    apiStatus = apiStatus || "RESOURCE_EXHAUSTED";
-  } else if (rawMessage.includes("403") || rawMessage.includes("PERMISSION_DENIED")) {
-    httpStatus = 403;
-    apiStatus = apiStatus || "PERMISSION_DENIED";
-  } else if (rawMessage.includes("API_KEY_INVALID") || rawMessage.includes("400")) {
-    httpStatus = 400;
-    apiStatus = apiStatus || "INVALID_ARGUMENT";
-  } else if (rawMessage.includes("404") || rawMessage.includes("NOT_FOUND")) {
-    httpStatus = 404;
-    apiStatus = apiStatus || "NOT_FOUND";
-  }
-
-  return { httpStatus, apiStatus, message: rawMessage };
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 interface PlaceExtraction {
@@ -169,7 +118,7 @@ async function startServer() {
       const {
         message,
         history = [],
-        modelChoice = "gemini-4-hydrogen",
+        modelChoice = "gemini-3.5-flash",
         role = "local_guide",
         mapContext = null,
       } = req.body;
@@ -243,6 +192,7 @@ Provide a \`\`\`json:route\`\`\` block at the end with waypoints in chronologica
 Ensure all coordinates are realistic and correspond to real-world locations. Never fabricate fictitious lat/lng numbers.`;
 
       // Build conversation contents
+      // Prepare history items
       const contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = [];
 
       for (const item of history) {
@@ -254,60 +204,29 @@ Ensure all coordinates are realistic and correspond to real-world locations. Nev
         }
       }
 
+      // Append current message
       contents.push({
         role: "user",
         parts: [{ text: message }],
       });
 
-      // Select valid free-tier-eligible active model from gemini-api skill
+      // Select valid model
       const validModels: Record<string, string> = {
-        "gemini-4-hydrogen": "gemini-4-hydrogen",
+        "gemini-3.5-flash": "gemini-3.5-flash",
         "gemini-3.1-flash-lite": "gemini-3.1-flash-lite",
+        "gemini-3.1-pro-preview": "gemini-3.1-pro-preview",
       };
-      const primaryModel = validModels[modelChoice] || "gemini-4-hydrogen";
-      const candidateModels =
-        primaryModel === "gemini-3.1-flash-lite"
-          ? ["gemini-3.1-flash-lite"]
-          : ["gemini-4-hydrogen", "gemini-3.1-flash-lite"];
+      const model = validModels[modelChoice] || "gemini-3.5-flash";
 
-      let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
-      let modelUsed = primaryModel;
-      let lastError: unknown = null;
-
-      for (const candidateModel of candidateModels) {
-        for (let attempt = 0; attempt < 2; attempt++) {
-          try {
-            response = await ai.models.generateContent({
-              model: candidateModel,
-              contents,
-              config: {
-                systemInstruction,
-                tools: [{ googleSearch: {} }],
-              },
-            });
-            modelUsed = candidateModel;
-            break;
-          } catch (err) {
-            lastError = err;
-            const parsedErr = parseGeminiError(err);
-            const isRetryable = parsedErr.httpStatus === 429 || parsedErr.httpStatus === 503 || parsedErr.httpStatus === 500;
-            if (isRetryable && attempt === 0) {
-              await sleep(750);
-              continue;
-            }
-            break;
-          }
-        }
-        if (response) break;
-        const parsedErr = parseGeminiError(lastError);
-        if (parsedErr.httpStatus !== 429 && parsedErr.httpStatus !== 404) {
-          break;
-        }
-      }
-
-      if (!response) {
-        throw lastError || new Error("Failed to generate response from Gemini API");
-      }
+      // Call Gemini with Search Grounding enabled
+      const response = await ai.models.generateContent({
+        model,
+        contents,
+        config: {
+          systemInstruction,
+          tools: [{ googleSearch: {} }],
+        },
+      });
 
       const rawResponseText = response.text || "";
       const { cleanText, places, route } = extractStructuredData(rawResponseText);
@@ -328,6 +247,7 @@ Ensure all coordinates are realistic and correspond to real-world locations. Nev
         }
       }
 
+      // Deduplicate sources by URL
       const uniqueSources = sources.filter(
         (src, idx, self) => idx === self.findIndex((s) => s.url === src.url)
       );
@@ -337,35 +257,13 @@ Ensure all coordinates are realistic and correspond to real-world locations. Nev
         places,
         route,
         sources: uniqueSources,
-        modelUsed,
+        modelUsed: model,
       });
     } catch (error: unknown) {
-      const parsed = parseGeminiError(error);
-      let clientMessage = parsed.message;
-
-      if (parsed.httpStatus === 429) {
-        console.warn("Chat API quota/rate limit (429):", parsed.apiStatus || "RESOURCE_EXHAUSTED");
-        clientMessage =
-          "Gemini API quota or rate limit exceeded (429 RESOURCE_EXHAUSTED). Wait a moment and retry, or select a billing-enabled API key in Settings > Secrets to increase your quota.";
-      } else if (parsed.httpStatus === 403 || parsed.httpStatus === 400) {
-        console.warn("Chat API key/request error:", parsed.httpStatus, parsed.apiStatus);
-        clientMessage =
-          "Gemini API key is invalid or unauthorized. Please check or select a valid API key in the Settings > Secrets panel.";
-      } else if (parsed.httpStatus === 404) {
-        console.warn("Chat API model not found (404):", parsed.message);
-        clientMessage =
-          "Requested Gemini model is unavailable. Please switch models or try again.";
-      } else if (parsed.message.includes("GEMINI_API_KEY")) {
-        console.warn("Missing GEMINI_API_KEY environment variable.");
-        return res.status(503).json({ error: parsed.message, code: 503 });
-      } else {
-        console.error("Chat API Error:", error);
-      }
-
-      res.status(parsed.httpStatus).json({
-        error: clientMessage,
-        code: parsed.httpStatus,
-        status: parsed.apiStatus,
+      console.error("Chat API Error:", error);
+      const errMsg = error instanceof Error ? error.message : "Internal Server Error";
+      res.status(500).json({
+        error: errMsg,
       });
     }
   });

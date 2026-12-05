@@ -6,7 +6,7 @@ export const ASSISTANT_ROLES: AssistantRole[] = [
     name: 'Local City Guide',
     iconName: 'Compass',
     description: 'Expert on neighborhood secrets, top attractions, open hours, and local tips.',
-    defaultModel: 'gemini-4-hydrogen',
+    defaultModel: 'gemini-3.5-flash',
     promptPlaceholder: 'Ask about popular sights, local markets, or neighborhood vibes...',
     suggestedQueries: [
       'Top 4 historic landmarks in Paris with current hours',
@@ -21,7 +21,7 @@ export const ASSISTANT_ROLES: AssistantRole[] = [
     name: 'Travel & Itinerary Architect',
     iconName: 'CalendarCheck',
     description: 'Specializes in timed schedules, efficient walking tours, and multi-stop day trips.',
-    defaultModel: 'gemini-4-hydrogen',
+    defaultModel: 'gemini-3.5-flash',
     promptPlaceholder: 'Ask for a 1-day walking tour, half-day itinerary, or weekend plan...',
     suggestedQueries: [
       'Plan a 3-hour morning walking tour of Rome from the Colosseum',
@@ -36,7 +36,7 @@ export const ASSISTANT_ROLES: AssistantRole[] = [
     name: 'Transit & Route Navigator',
     iconName: 'Navigation',
     description: 'Focuses on distances, walking shortcuts, transit connections, and route guidance.',
-    defaultModel: 'gemini-4-hydrogen',
+    defaultModel: 'gemini-3.5-flash',
     promptPlaceholder: 'Ask for distances, walking routes between landmarks, or transit advice...',
     suggestedQueries: [
       'What is the walking route and distance from the Louvre to Notre-Dame?',
@@ -51,7 +51,7 @@ export const ASSISTANT_ROLES: AssistantRole[] = [
     name: 'Culinary & Cafe Explorer',
     iconName: 'UtensilsCrossed',
     description: 'Up-to-date insight into authentic eateries, specialty coffee, bakeries, and dinner spots.',
-    defaultModel: 'gemini-4-hydrogen',
+    defaultModel: 'gemini-3.5-flash',
     promptPlaceholder: 'Ask for top-rated cafes, authentic ramen, romantic dinner spots...',
     suggestedQueries: [
       'Best third-wave specialty coffee shops in Tokyo with verified ratings',

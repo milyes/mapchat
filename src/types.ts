@@ -60,7 +60,7 @@ export interface ChatMessage {
   isError?: boolean;
 }
 
-export type ModelId = 'gemini-4-hydrogen' | 'gemini-3.1-flash-lite';
+export type ModelId = 'gemini-3.5-flash' | 'gemini-3.1-flash-lite' | 'gemini-3.1-pro-preview';
 
 export interface AssistantRole {
   id: string;

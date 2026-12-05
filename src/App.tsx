@@ -10,7 +10,7 @@ import { Map as MapIcon, MessageSquare, Compass } from 'lucide-react';
 
 export default function App() {
   const [currentRole, setCurrentRole] = useState<AssistantRole>(ASSISTANT_ROLES[0]);
-  const [selectedModel, setSelectedModel] = useState<ModelId>('gemini-4-hydrogen');
+  const [selectedModel, setSelectedModel] = useState<ModelId>('gemini-3.5-flash');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
@@ -142,20 +142,7 @@ export default function App() {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({ error: 'Request failed' }));
-        const friendlyMsg =
-          errData.error ||
-          (res.status === 429
-            ? 'Gemini API quota or rate limit exceeded (429). Please wait a moment or check your billing/quota in Settings > Secrets.'
-            : `Server responded with status ${res.status}`);
-        const errorMsg: ChatMessage = {
-          id: `error-${Date.now()}`,
-          role: 'model',
-          text: friendlyMsg,
-          timestamp: Date.now(),
-          isError: true,
-        };
-        setMessages((prev) => [...prev, errorMsg]);
-        return;
+        throw new Error(errData.error || `Server responded with status ${res.status}`);
       }
 
       const data = await res.json();
@@ -210,11 +197,12 @@ export default function App() {
 
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (err: unknown) {
+      console.error('Chat error:', err);
       const errMsg = err instanceof Error ? err.message : 'Failed to retrieve response';
       const errorMsg: ChatMessage = {
         id: `error-${Date.now()}`,
         role: 'model',
-        text: `Unable to reach the assistant service: ${errMsg}. Please try again.`,
+        text: `Sorry, I encountered an issue connecting to the Gemini and Google Maps intelligence services: ${errMsg}. Please try again.`,
         timestamp: Date.now(),
         isError: true,
       };

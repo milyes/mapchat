@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Key, ExternalLink, X, Check, ShieldAlert, Sparkles, Map } from 'lucide-react';
 
 interface ApiKeyModalProps {
@@ -16,10 +16,6 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
 }) => {
   const [keyValue, setKeyValue] = useState(currentKey);
   const [savedSuccess, setSavedSuccess] = useState(false);
-
-  useEffect(() => {
-    setKeyValue(currentKey);
-  }, [currentKey, isOpen]);
 
   if (!isOpen) return null;
 

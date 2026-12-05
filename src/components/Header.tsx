@@ -10,6 +10,7 @@ import {
   UtensilsCrossed,
   RotateCcw,
   Zap,
+  Cpu,
 } from 'lucide-react';
 import { ASSISTANT_ROLES } from '../data/roles';
 import { AssistantRole, ModelId } from '../types';
@@ -109,6 +110,8 @@ export const Header: React.FC<HeaderProps> = ({
           >
             {selectedModel === 'gemini-3.1-flash-lite' ? (
               <Zap className="w-3.5 h-3.5 text-amber-500" />
+            ) : selectedModel === 'gemini-3.1-pro-preview' ? (
+              <Cpu className="w-3.5 h-3.5 text-purple-600" />
             ) : (
               <Sparkles className="w-3.5 h-3.5 text-blue-600" />
             )}
@@ -122,18 +125,18 @@ export const Header: React.FC<HeaderProps> = ({
               Gemini Engine
             </div>
             <button
-              onClick={() => onSelectModel('gemini-4-hydrogen')}
+              onClick={() => onSelectModel('gemini-3.5-flash')}
               className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-start gap-2 transition ${
-                selectedModel === 'gemini-4-hydrogen'
+                selectedModel === 'gemini-3.5-flash'
                   ? 'bg-blue-50 text-blue-900 font-medium'
                   : 'text-slate-700 hover:bg-slate-50'
               }`}
             >
               <Sparkles className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
               <div>
-                <div className="font-medium text-slate-900">gemini-4-hydrogen</div>
+                <div className="font-medium text-slate-900">gemini-3.5-flash</div>
                 <div className="text-slate-500 text-[11px]">
-                  Balanced Gemini 4 intelligence with live Google Search Grounding
+                  Search Grounded general intelligence with live web & maps tools
                 </div>
               </div>
             </button>
@@ -150,6 +153,22 @@ export const Header: React.FC<HeaderProps> = ({
                 <div className="font-medium text-slate-900">gemini-3.1-flash-lite</div>
                 <div className="text-slate-500 text-[11px]">
                   Ultra-low latency for rapid location Q&A and quick checks
+                </div>
+              </div>
+            </button>
+            <button
+              onClick={() => onSelectModel('gemini-3.1-pro-preview')}
+              className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-start gap-2 transition ${
+                selectedModel === 'gemini-3.1-pro-preview'
+                  ? 'bg-blue-50 text-blue-900 font-medium'
+                  : 'text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <Cpu className="w-4 h-4 text-purple-600 mt-0.5 shrink-0" />
+              <div>
+                <div className="font-medium text-slate-900">gemini-3.1-pro-preview</div>
+                <div className="text-slate-500 text-[11px]">
+                  Deep reasoning for complex multi-day tours & route constraints
                 </div>
               </div>
             </button>

@@ -166,6 +166,7 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   // Handle Geolocation
   const handleLocateMe = () => {
     if (!navigator.geolocation) {
+      alert('Geolocation is not supported by your browser');
       return;
     }
     setIsLocating(true);
