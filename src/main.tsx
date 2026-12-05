@@ -10,7 +10,6 @@ import './index.css';
 
 const origConsoleError = console.error;
 console.error = (...args: unknown[]) => {
-  origConsoleError.apply(console, args);
   const msg = args.map((a) => String(a)).join(' ');
   if (
     msg.includes('OverQuotaMapError') ||
@@ -18,8 +17,11 @@ console.error = (...args: unknown[]) => {
     msg.includes('InvalidKeyMapError') ||
     msg.includes('ApiProjectMapError')
   ) {
+    console.warn('Google Maps key/quota fallback triggered:', msg);
     window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+    return;
   }
+  origConsoleError.apply(console, args);
 };
 
 // Register Service Worker for offline app shell & last viewed places

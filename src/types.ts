@@ -113,3 +113,33 @@ export interface CertificateInfo {
   verified: boolean;
   issuedAt: string;
 }
+
+export const CORE_ENGINE = 'GEMINI CORE V7 PRO FINAL • GEMINI CORE 2.6 PRO';
+export const LICENSE_NAME = 'LICENSE NETSECUREPRO.CA';
+export const IA_LOGIC_SIGNATURE = 'ZOUBIROU-IA-2025';
+
+export const IA22_CERTIFICATION_METADATA = {
+  module: {
+    name: 'GEMINI CORE',
+    version: 'V7 PRO FINAL / 2.6 PRO',
+    releaseTag: 'v7-pro-final',
+    releaseDate: '2025',
+    namespace: 'netsecurepro.ca/mapchat-algerie',
+    doctrine: 'Sovereign Bilingual Geospatial Intelligence',
+    status: 'VERIFIED',
+  },
+  author: {
+    fullName: 'Mohammed Ilyes Zoubirou',
+    orcid: 'milyes/mapchat-',
+  },
+  traceability: {
+    protocol: 'HTTPS / JSON-REST',
+    eventSchema: 'IA22-GEO-EVENT-V2',
+    dataStandard: 'GeoJSON / Schema.org',
+  },
+  security: {
+    sandbox: 'Isolated Server-Side Proxy',
+    sovereigntyLevel: 'NETSECUREPRO-CERTIFIED',
+  },
+} as const;
+

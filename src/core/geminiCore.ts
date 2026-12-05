@@ -48,6 +48,10 @@ export const GEMINI_CORE_26_PRO = {
 
 export async function verifyGeminiCorePipeline(): Promise<GeminiCoreStatus> {
   const res = await fetch('/api/verify-certificate');
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.toLowerCase().includes('application/json')) {
+    throw new Error('Server returned non-JSON response while restarting');
+  }
   const data = await res.json();
   return {
     verified: Boolean(res.ok && data.verified),

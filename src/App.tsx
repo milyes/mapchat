@@ -126,6 +126,7 @@ export default function App() {
   useEffect(() => {
     const handleGmpError = () => {
       console.warn('Google Maps quota/auth issue detected; falling back to vector Algeria map.');
+      localStorage.removeItem('gmp_api_key');
       setMapsFallbackActive(true);
     };
     window.addEventListener('gmp-quota-exceeded', handleGmpError);
@@ -145,9 +146,18 @@ export default function App() {
   useEffect(() => {
     async function initApp() {
       try {
+        const isValidMapsKey = (k: string) => /^AIza[0-9A-Za-z_-]{20,}$/.test(k.trim());
+
         // 1. Auto-detect Google Maps Key (env -> localStorage -> server /api/config)
-        const envKey = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string) || '';
-        const storedKey = localStorage.getItem('gmp_api_key') || '';
+        const rawEnvKey = ((import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string) || '').trim();
+        const rawStoredKey = (localStorage.getItem('gmp_api_key') || '').trim();
+        const envKey = isValidMapsKey(rawEnvKey) ? rawEnvKey : '';
+        const storedKey = isValidMapsKey(rawStoredKey) ? rawStoredKey : '';
+
+        if (rawStoredKey && !storedKey) {
+          localStorage.removeItem('gmp_api_key');
+        }
+
         if (envKey) {
           setMapsApiKey(envKey);
         } else if (storedKey) {
@@ -161,7 +171,7 @@ export default function App() {
         }>('/api/config', undefined, lang);
 
         if (configRes.ok && configRes.data) {
-          if (!envKey && !storedKey && configRes.data.mapsKey) {
+          if (!envKey && !storedKey && configRes.data.mapsKey && isValidMapsKey(configRes.data.mapsKey)) {
             setMapsApiKey(configRes.data.mapsKey);
           }
 

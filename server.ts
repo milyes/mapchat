@@ -173,14 +173,15 @@ async function startServer() {
 
   // 2. Runtime config (auto-detects Google Maps key without requiring manual entry)
   app.get("/api/config", (_req, res) => {
-    const mapsKey = (
+    const rawMapsKey = (
       process.env.VITE_GOOGLE_MAPS_API_KEY ||
       process.env.GOOGLE_MAPS_API_KEY ||
       ""
     ).trim();
+    const isValidFormat = /^AIza[0-9A-Za-z_-]{20,}$/.test(rawMapsKey);
     res.json({
       hasGeminiKey: Boolean(process.env.GEMINI_API_KEY),
-      mapsKey,
+      mapsKey: isValidFormat ? rawMapsKey : "",
       passcodeRequired: Boolean(expectedPasscode),
       defaultCenter: { lat: 36.7538, lng: 3.0588 }, // Alger, Algérie
     });
@@ -378,6 +379,7 @@ Ensure all coordinates correspond to real-world locations. Never fabricate ficti
       let response: GenerateContentResponse;
       let grounded = true;
       let fallbackUsed = false;
+      let finalModelUsed = model;
 
       try {
         response = await ai.models.generateContent({
@@ -396,13 +398,28 @@ Ensure all coordinates correspond to real-world locations. Never fabricate ficti
           );
           grounded = false;
           fallbackUsed = true;
-          response = await ai.models.generateContent({
-            model,
-            contents,
-            config: {
-              systemInstruction,
-            },
-          });
+          try {
+            response = await ai.models.generateContent({
+              model,
+              contents,
+              config: {
+                systemInstruction,
+              },
+            });
+          } catch (directError: unknown) {
+            if (isGroundingRateLimitOrToolError(directError) && model !== "gemini-3.1-flash-lite") {
+              finalModelUsed = "gemini-3.1-flash-lite";
+              response = await ai.models.generateContent({
+                model: finalModelUsed,
+                contents,
+                config: {
+                  systemInstruction,
+                },
+              });
+            } else {
+              throw directError;
+            }
+          }
         } else {
           throw groundingError;
         }
@@ -447,14 +464,21 @@ Ensure all coordinates correspond to real-world locations. Never fabricate ficti
         places,
         route,
         sources: uniqueSources,
-        modelUsed: model,
+        modelUsed: finalModelUsed,
         grounded,
         fallbackUsed,
       });
     } catch (error: unknown) {
       console.error("Chat API Error:", error);
-      const errMsg = error instanceof Error ? error.message : "Internal Server Error";
-      const statusCode = errMsg.includes("429") || errMsg.includes("RESOURCE_EXHAUSTED") ? 429 : 500;
+      const rawMsg = error instanceof Error ? error.message : "Internal Server Error";
+      const isQuota =
+        rawMsg.includes("429") ||
+        rawMsg.toLowerCase().includes("resource_exhausted") ||
+        rawMsg.toLowerCase().includes("quota");
+      const statusCode = isQuota ? 429 : 500;
+      const errMsg = isQuota
+        ? "Quota Gemini API dépassé (429 RESOURCE_EXHAUSTED). Veuillez sélectionner une clé API facturée dans Settings > Secrets ou réessayer après réinitialisation du quota."
+        : rawMsg;
       res.status(statusCode).json({
         error: errMsg,
       });
