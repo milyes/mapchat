@@ -7,6 +7,7 @@ import dotenv from "dotenv";
 dotenv.config();
 
 let aiClient: GoogleGenAI | null = null;
+let groundingCooldownUntil = 0;
 
 function getGenAI(): GoogleGenAI {
   if (!aiClient) {
@@ -377,51 +378,56 @@ Ensure all coordinates correspond to real-world locations. Never fabricate ficti
       const model = validModels[modelChoice] || "gemini-4-hydrogen";
 
       let response: GenerateContentResponse;
-      let grounded = true;
-      let fallbackUsed = false;
+      let grounded = Date.now() >= groundingCooldownUntil;
+      let fallbackUsed = !grounded;
       let finalModelUsed = model;
 
-      try {
-        response = await ai.models.generateContent({
-          model,
-          contents,
-          config: {
-            systemInstruction,
-            tools: [{ googleSearch: {} }],
-          },
-        });
-      } catch (groundingError: unknown) {
-        if (isGroundingRateLimitOrToolError(groundingError)) {
-          console.warn(
-            "Google Search Grounding hit rate limit or tool restriction; falling back cleanly to direct generation:",
-            groundingError instanceof Error ? groundingError.message : groundingError
-          );
-          grounded = false;
-          fallbackUsed = true;
-          try {
-            response = await ai.models.generateContent({
-              model,
+      const generateDirectWithModelFallback = async (): Promise<GenerateContentResponse> => {
+        try {
+          return await ai.models.generateContent({
+            model,
+            contents,
+            config: {
+              systemInstruction,
+            },
+          });
+        } catch (directError: unknown) {
+          if (isGroundingRateLimitOrToolError(directError) && model !== "gemini-3.1-flash-lite") {
+            finalModelUsed = "gemini-3.1-flash-lite";
+            return await ai.models.generateContent({
+              model: finalModelUsed,
               contents,
               config: {
                 systemInstruction,
               },
             });
-          } catch (directError: unknown) {
-            if (isGroundingRateLimitOrToolError(directError) && model !== "gemini-3.1-flash-lite") {
-              finalModelUsed = "gemini-3.1-flash-lite";
-              response = await ai.models.generateContent({
-                model: finalModelUsed,
-                contents,
-                config: {
-                  systemInstruction,
-                },
-              });
-            } else {
-              throw directError;
-            }
           }
-        } else {
-          throw groundingError;
+          throw directError;
+        }
+      };
+
+      if (!grounded) {
+        response = await generateDirectWithModelFallback();
+      } else {
+        try {
+          response = await ai.models.generateContent({
+            model,
+            contents,
+            config: {
+              systemInstruction,
+              tools: [{ googleSearch: {} }],
+            },
+          });
+        } catch (groundingError: unknown) {
+          if (isGroundingRateLimitOrToolError(groundingError)) {
+            groundingCooldownUntil = Date.now() + 5 * 60 * 1000;
+            console.info("Google Search Grounding quota reached; using direct generation fallback for 5 minutes.");
+            grounded = false;
+            fallbackUsed = true;
+            response = await generateDirectWithModelFallback();
+          } else {
+            throw groundingError;
+          }
         }
       }
 
@@ -469,12 +475,16 @@ Ensure all coordinates correspond to real-world locations. Never fabricate ficti
         fallbackUsed,
       });
     } catch (error: unknown) {
-      console.error("Chat API Error:", error);
       const rawMsg = error instanceof Error ? error.message : "Internal Server Error";
       const isQuota =
         rawMsg.includes("429") ||
         rawMsg.toLowerCase().includes("resource_exhausted") ||
         rawMsg.toLowerCase().includes("quota");
+      if (isQuota) {
+        console.info("Chat API quota reached (429); returning structured retry message to client.");
+      } else {
+        console.error("Chat API Error:", rawMsg);
+      }
       const statusCode = isQuota ? 429 : 500;
       const errMsg = isQuota
         ? "Quota Gemini API dépassé (429 RESOURCE_EXHAUSTED). Veuillez sélectionner une clé API facturée dans Settings > Secrets ou réessayer après réinitialisation du quota."
